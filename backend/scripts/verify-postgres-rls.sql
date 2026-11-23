@@ -47,7 +47,17 @@ WHERE relname IN (
     'grading_schemes',
     'calculated_results',
     'institution_report_settings',
-    'generated_reports'
+    'generated_reports',
+    'fee_structures',
+    'student_invoices',
+    'student_payments',
+    'school_expenses',
+    'library_categories',
+    'library_resources',
+    'book_borrowings',
+    'notifications',
+    'support_tickets',
+    'sync_operations'
 )
 ORDER BY relname;
 

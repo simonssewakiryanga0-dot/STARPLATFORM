@@ -1,0 +1,17 @@
+{
+  "name": "STAR PLATFORM — Learn • Manage • Excel",
+  "short_name": "STAR PLATFORM",
+  "description": "Multi-Institution Education Management and Digital Learning Platform",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#041d4d",
+  "theme_color": "#0d47a1",
+  "icons": [
+    {
+      "src": "assets/brand/star-platform-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

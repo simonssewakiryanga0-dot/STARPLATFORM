@@ -1,0 +1,95 @@
+/* ============================================================================
+ * STAR PLATFORM — Official Brand & Glassmorphism Design Tokens
+ * Brand Palette: Royal Blue, Star Red, Crisp White, Light Translucent Sky Blue
+ * Spacing System: Strict 4px baseline (STAR-UIUX-001 Section 2.5)
+ * ============================================================================ */
+
+:root {
+    /* Primary Brand Identity */
+    --royal-blue-950: #041d4d;
+    --royal-blue-900: #082d75;
+    --royal-blue-800: #0b3d91;
+    --royal-blue-700: #0d47a1;
+    --royal-blue-600: #1565c0;
+    --royal-blue-500: #1e88e5;
+    --royal-blue-100: #e3f2fd;
+    --royal-blue-50:  #f0f7ff;
+
+    /* Secondary Accent — Star Red */
+    --star-red-700: #b71c1c;
+    --star-red-600: #d50000;
+    --star-red-500: #ff1744;
+    --star-red-100: #ffebee;
+
+    /* Semantic Status Gradients (Matching Approved Mockups) */
+    --grad-blue:   linear-gradient(135deg, #0d47a1 0%, #1976d2 65%, #2196f3 100%);
+    --grad-red:    linear-gradient(135deg, #c62828 0%, #e53935 60%, #ff1744 100%);
+    --grad-green:  linear-gradient(135deg, #1b873f 0%, #2e7d32 55%, #43a047 100%);
+    --grad-orange: linear-gradient(135deg, #e65100 0%, #f57c00 60%, #ffa726 100%);
+    --grad-purple: linear-gradient(135deg, #5e35b1 0%, #7b1fa2 60%, #ab47bc 100%);
+    --grad-sidebar: linear-gradient(180deg, #0b46b5 0%, #09358c 45%, #062568 100%);
+
+    /* Glassmorphism Surfaces */
+    --bg-canvas: linear-gradient(135deg, #d8ecff 0%, #eef6ff 45%, #dbeafe 100%);
+    --glass-bg: rgba(255, 255, 255, 0.86);
+    --glass-bg-strong: rgba(255, 255, 255, 0.94);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --glass-outline: rgba(13, 71, 161, 0.14);
+    --shadow-card: 0 8px 24px rgba(11, 61, 145, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-kpi: 0 10px 22px rgba(8, 45, 117, 0.22);
+    --shadow-btn: 0 4px 12px rgba(13, 71, 161, 0.28);
+
+    /* Neutrals & Typography */
+    --white: #ffffff;
+    --text-primary: #0f2544;
+    --text-secondary: #415a77;
+    --text-muted: #6c7f99;
+    --border-subtle: #d6e4f5;
+
+    --font-sans: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+
+    /* 4px Spacing Scale */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    /* Radii */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-pill: 999px;
+
+    /* Layout Dimensions */
+    --sidebar-width: 248px;
+    --topbar-height: 70px;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background: var(--bg-canvas);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea {
+    font-family: inherit;
+    font-size: 0.94rem;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+    outline: 3px solid var(--royal-blue-500);
+    outline-offset: 2px;
+}

@@ -23,7 +23,11 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V8__create_attendance_tables.sql",
                 "db/migration/V9__create_examination_tables.sql",
                 "db/migration/V10__create_grading_tables.sql",
-                "db/migration/V11__create_reporting_tables.sql"
+                "db/migration/V11__create_reporting_tables.sql",
+                "db/migration/V12__create_finance_tables.sql",
+                "db/migration/V13__create_library_tables.sql",
+                "db/migration/V14__create_notifications_and_support_tables.sql",
+                "db/migration/V15__create_sync_tables.sql"
         );
 
         for (String path : expectedMigrations) {

@@ -1,0 +1,60 @@
+# ==============================================================================
+# STAR PLATFORM — Production / Staging Docker Compose Stack (Phase 10)
+# Runs PostgreSQL 16 + Spring Boot Backend + Nginx Web Frontend
+# ==============================================================================
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: star-platform-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: star_platform_db
+      POSTGRES_USER: ${FLYWAY_USER:-star_migrator}
+      POSTGRES_PASSWORD: ${FLYWAY_PASSWORD:?Set FLYWAY_PASSWORD in .env}
+    volumes:
+      - star_pgdata:/var/lib/postgresql/data
+      - ./backend/scripts/init-postgres.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${FLYWAY_USER:-star_migrator} -d star_platform_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: star-platform-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://postgres:5432/star_platform_db
+      DB_USERNAME: ${DB_USERNAME:-star_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      FLYWAY_USER: ${FLYWAY_USER:-star_migrator}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD:?Set FLYWAY_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5500}
+      STAR_STORAGE_LOCAL_PATH: /app/storage/uploads
+    volumes:
+      - star_uploads:/app/storage/uploads
+    ports:
+      - "8080:8080"
+
+  web:
+    image: nginx:alpine
+    container_name: star-platform-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend-web:/usr/share/nginx/html:ro
+    ports:
+      - "5500:80"
+
+volumes:
+  star_pgdata:
+  star_uploads:

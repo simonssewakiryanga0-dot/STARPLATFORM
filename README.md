@@ -71,13 +71,40 @@ Once running:
 
 ---
 
-## Implemented Backend API Modules (Phases 1–5)
+## Implemented Backend API Modules (Phases 1–6)
 
 - **Authentication & Sessions (`/api/v1/auth/**`):** Email or school-code login (`VU-SF-1024`), JWT access tokens, rotated SHA-256 refresh tokens, session revocation, password change.
 - **Super Admin (`/api/v1/super-admin/**`):** Platform dashboard, school onboarding + School Admin provisioning, logo & up-to-5 school photos upload, suspend/activate, audit logs.
 - **Subscriptions (`/api/v1/subscription/**`, `/api/v1/subscriptions/**`):** Plans (`FREE_TIER`, `STANDARD_UG`, `PREMIUM_UG`), renewals, automatic `FREE_TIER` entitlement fallback on expiry.
 - **School Admin Core (`/api/v1/school/dashboard`, `/api/v1/academic-**`, `/api/v1/students/**`, `/api/v1/teachers/**`):** Own-school dashboard & branding, academic years/terms/classes/subjects, students with auto Admission Numbers, teachers with auto Staff IDs & assignments.
 - **Academic Modules (`/api/v1/attendance/**`, `/api/v1/examinations/**`, `/api/v1/grading-schemes/**`, `/api/v1/assessment-results/**`, `/api/v1/results/**`, `/api/v1/reports/**`):** Bulk attendance registers & percentages, conflict-checked examinations, weighted automated grading engine, and live OpenPDF Student Report Cards.
+- **Finance, Library, Notifications & Support (`/api/v1/finance/**`, `/api/v1/library/**`, `/api/v1/notifications/**`, `/api/v1/support/tickets/**`):** UGX fees, invoices, Cash/Mobile Money/Bank/Online payments + PDF receipts, physical & digital library with issue/return & overdue fines, school announcements, and support tickets.
+
+---
+
+## Running Client Applications (Phase 7)
+
+### Responsive Web Application (`frontend-web/`)
+Serve `frontend-web/` on port `5500` (allowed in backend CORS) using VS Code Live Server or Node:
+```powershell
+npx serve -l 5500 frontend-web
+```
+Then open `http://localhost:5500` on desktop, tablet, or mobile (responsive breakpoints: `360px`, `390px`, `768px`, `1024px`, `1440px`).
+
+### JavaFX 21 Desktop Application (`desktop-javafx/`)
+```powershell
+$env:JAVA_HOME = "C:\Users\user\.jdks\ms-21.0.12.1"
+cd desktop-javafx
+& "C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2025.2.6.2\plugins\maven\lib\maven3\bin\mvn.cmd" javafx:run
+```
+
+---
+
+## Offline Sync, Mobile & Production Deployment (Phases 8–10)
+
+- **Offline Sync (Phase 8):** PWA (`frontend-web/manifest.json`, `frontend-web/sw.js`), IndexedDB pending queue (`frontend-web/js/core/offlineQueue.js`), and idempotent conflict-detecting backend API (`/api/v1/sync/batches`, `V15__create_sync_tables.sql`).
+- **Mobile Expansion (Phase 9):** React Native / Expo TypeScript starter in `mobile-react-native/` consuming `/api/v1`.
+- **Docker, Backups & QA (Phase 10):** Production `backend/Dockerfile`, `docker-compose.yml`, PostgreSQL backup & restoration drill scripts (`backend/scripts/backup-postgres.ps1`, `restore-postgres.ps1`), and release checklist (`docs/DEPLOYMENT-AND-QA-CHECKLIST.md`).
 
 ---
 

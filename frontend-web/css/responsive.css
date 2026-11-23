@@ -1,0 +1,101 @@
+/* ============================================================================
+ * STAR PLATFORM — Responsive Breakpoints (1440px, 1024px, 768px, 390px, 360px)
+ * Guarantees comfortable tablet & Android phone usability with zero overflow.
+ * ============================================================================ */
+
+@media (max-width: 1200px) {
+    .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .grid-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .grid-2-1 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 960px) {
+    .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translateX(-105%);
+        transition: transform 0.24s ease;
+    }
+
+    .sidebar.open {
+        transform: translateX(0);
+    }
+
+    .sidebar-backdrop.open {
+        display: block;
+    }
+
+    .topbar {
+        padding: var(--space-3) var(--space-4);
+    }
+
+    .page-content {
+        padding: var(--space-4);
+    }
+}
+
+@media (max-width: 768px) {
+    .grid-2,
+    .grid-3,
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .quick-actions-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .topbar-right .hide-on-mobile {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .role-pills {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .login-card {
+        padding: var(--space-6) var(--space-4);
+    }
+
+    .hero-banner {
+        padding: var(--space-4);
+    }
+
+    .hero-banner h2 {
+        font-size: 1.2rem;
+    }
+
+    .btn {
+        width: 100%;
+    }
+
+    .form-actions {
+        flex-direction: column;
+    }
+
+    .toast-container {
+        left: var(--space-3);
+        right: var(--space-3);
+        bottom: var(--space-3);
+        max-width: none;
+    }
+}

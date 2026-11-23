@@ -1,0 +1,89 @@
+/* STAR PLATFORM JavaFX Desktop Stylesheet — Royal Blue, Star Red & Glassmorphism */
+
+.login-root {
+    -fx-background-color: linear-gradient(to bottom, #0d47a1, #041d4d);
+}
+
+.login-card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 24, 0, 0, 10);
+}
+
+.login-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #041d4d;
+}
+
+.login-subtitle {
+    -fx-font-size: 13px;
+    -fx-text-fill: #415a77;
+}
+
+.app-root {
+    -fx-background-color: linear-gradient(to bottom right, #d8ecff, #eef6ff);
+}
+
+.sidebar {
+    -fx-background-color: linear-gradient(to bottom, #0b46b5, #062568);
+}
+
+.topbar {
+    -fx-background-color: rgba(255, 255, 255, 0.92);
+    -fx-border-color: #d6e4f5;
+    -fx-border-width: 0 0 1 0;
+}
+
+.topbar-title {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0d47a1;
+}
+
+.pill-badge {
+    -fx-background-color: #e3f2fd;
+    -fx-text-fill: #0d47a1;
+    -fx-font-weight: bold;
+    -fx-padding: 6 14 6 14;
+    -fx-background-radius: 999;
+}
+
+.nav-btn-active {
+    -fx-background-color: linear-gradient(to right, #c62828, #ff1744);
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-background-radius: 10;
+    -fx-padding: 10 14 10 14;
+}
+
+.btn-primary {
+    -fx-background-color: linear-gradient(to right, #0d47a1, #1976d2);
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-background-radius: 999;
+    -fx-padding: 10 18 10 18;
+    -fx-cursor: hand;
+}
+
+.btn-danger {
+    -fx-background-color: linear-gradient(to right, #c62828, #ff1744);
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-background-radius: 999;
+    -fx-padding: 10 18 10 18;
+    -fx-cursor: hand;
+}
+
+.kpi-card {
+    -fx-background-radius: 14;
+    -fx-effect: dropshadow(gaussian, rgba(8, 45, 117, 0.22), 14, 0, 0, 6);
+}
+
+.kpi-blue  { -fx-background-color: linear-gradient(to right, #0d47a1, #1e88e5); }
+.kpi-red   { -fx-background-color: linear-gradient(to right, #c62828, #ff1744); }
+.kpi-green { -fx-background-color: linear-gradient(to right, #1b873f, #43a047); }
+
+.kpi-title { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: white; }
+.kpi-sub   { -fx-font-size: 12px; -fx-text-fill: rgba(255, 255, 255, 0.9); }
+.error-label { -fx-text-fill: #c62828; -fx-font-size: 12px; }

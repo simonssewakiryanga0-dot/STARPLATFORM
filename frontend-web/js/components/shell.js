@@ -1,0 +1,155 @@
+import { APP_CONFIG } from "../core/config.js";
+import { authStore } from "../core/authStore.js";
+import { escapeHtml } from "./modal.js";
+
+/**
+ * Navigation definitions strictly tailored to each approved user role.
+ */
+export const ROLE_MENUS = {
+    SUPER_ADMIN: [
+        { id: "sa-dashboard", label: "Dashboard", icon: "🏠" },
+        { id: "sa-schools", label: "School Management", icon: "🏫" },
+        { id: "sa-add-school", label: "Add New School", icon: "➕" },
+        { id: "sa-subscriptions", label: "Subscriptions & Plans", icon: "👑" },
+        { id: "sa-audit", label: "Audit Logs", icon: "🛡️" },
+        { id: "sa-support", label: "Help & Support", icon: "🎧" },
+        { id: "sa-settings", label: "Settings", icon: "⚙️" }
+    ],
+    SCHOOL_ADMIN: [
+        { id: "sc-dashboard", label: "Dashboard", icon: "🏠" },
+        { id: "sc-students", label: "Student Management", icon: "🎓" },
+        { id: "sc-teachers", label: "Teacher Management", icon: "👨‍🏫" },
+        { id: "sc-classes", label: "Class Management", icon: "🏛️" },
+        { id: "sc-subjects", label: "Subject Management", icon: "📚" },
+        { id: "sc-attendance", label: "Attendance", icon: "✅" },
+        { id: "sc-exams", label: "Examinations", icon: "📝" },
+        { id: "sc-marks", label: "Results & Report Cards", icon: "📊" },
+        { id: "sc-finance", label: "School Finance", icon: "💰" },
+        { id: "sc-library", label: "Library Management", icon: "📖" },
+        { id: "sc-notifications", label: "Notifications", icon: "📢" },
+        { id: "sc-settings", label: "School Settings", icon: "⚙️" },
+        { id: "sc-support", label: "Help & Support", icon: "❓" }
+    ],
+    TEACHER: [
+        { id: "tc-dashboard", label: "Dashboard", icon: "🏠" },
+        { id: "sc-attendance", label: "Record Attendance", icon: "✅" },
+        { id: "sc-marks", label: "Enter Student Marks", icon: "📊" },
+        { id: "sc-exams", label: "Examinations", icon: "📝" },
+        { id: "tc-profile", label: "My Profile", icon: "👤" }
+    ],
+    STUDENT: [
+        { id: "st-dashboard", label: "Dashboard", icon: "🏠" },
+        { id: "st-results", label: "My Results & Report Cards", icon: "📊" },
+        { id: "st-attendance", label: "My Attendance", icon: "📅" },
+        { id: "st-library", label: "Digital Library", icon: "📖" },
+        { id: "st-profile", label: "My Profile", icon: "👤" }
+    ],
+    ACCOUNTANT: [
+        { id: "sc-finance", label: "Finance Dashboard", icon: "💰" },
+        { id: "sc-students", label: "Student Invoices", icon: "🧾" }
+    ]
+};
+
+/**
+ * Renders the permanent STAR PLATFORM glossy sidebar + strictly role-isolated Top Bar.
+ * RULE ENFORCED: School Admins, Teachers, Students, and Accountants NEVER see
+ * Super Admin personal details, photo, or platform-wide totals.
+ */
+export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml }) {
+    const user = authStore.getUser();
+    const role = authStore.getPrimaryRole();
+    const menu = ROLE_MENUS[role] || ROLE_MENUS.STUDENT;
+    const isSuperAdmin = role === "SUPER_ADMIN";
+    const school = user?.institution;
+
+    const topbarBrandHtml = isSuperAdmin
+        ? `
+            <div class="topbar-title-group">
+                <h1 class="topbar-brand-title">STAR <span class="red-word">PLATFORM</span></h1>
+                <p class="topbar-brand-sub">Multi-School Management System</p>
+            </div>
+        `
+        : `
+            <div class="school-crest-badge" title="${escapeHtml(school?.name || "School")}">
+                ${escapeHtml((school?.code || "SC").slice(0, 3))}
+            </div>
+            <div class="topbar-title-group">
+                <h1 class="topbar-brand-title">${escapeHtml(school?.name || "Registered School")}</h1>
+                <p class="topbar-brand-sub">${escapeHtml([school?.district, school?.countryCode].filter(Boolean).join(", ") || "Education Portal")}</p>
+            </div>
+        `;
+
+    const topbarRightHtml = isSuperAdmin
+        ? `
+            <span class="pill-badge hide-on-mobile">👑 Super Admin</span>
+            <span class="pill-badge" style="background:#e3f2fd;color:#0d47a1;">👤 ${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</span>
+        `
+        : `
+            <span class="pill-badge hide-on-mobile">📅 2026 – 2027 | Term 1</span>
+            <span class="pill-badge" style="background:#e3f2fd;color:#0d47a1;">👤 Welcome, ${escapeHtml(user.firstName)}</span>
+        `;
+
+    const demoBanner = authStore.isDemoMode()
+        ? `<div class="mode-banner">
+               <span><strong>Interactive Demonstration Mode:</strong> Displaying clearly labeled sample data because the Spring Boot backend is not connected in this session.</span>
+               <span>Run <code>backend/mvnw.cmd spring-boot:run</code> for live PostgreSQL data.</span>
+           </div>`
+        : "";
+
+    const app = document.getElementById("app");
+    app.innerHTML = `
+        <div class="app-shell">
+            <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+            <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+                <div class="sidebar-brand">
+                    <img src="${APP_CONFIG.BRAND_LOGO_PATH}" alt="STAR PLATFORM Official Logo">
+                </div>
+                <nav class="sidebar-nav">
+                    ${menu.map(item => `
+                        <button type="button" class="nav-item ${activeRoute === item.id ? "active" : ""}" data-route="${item.id}">
+                            <span class="nav-icon" aria-hidden="true">${item.icon}</span>
+                            <span>${escapeHtml(item.label)}</span>
+                        </button>
+                    `).join("")}
+                </nav>
+                <div class="sidebar-footer">
+                    <button type="button" id="btn-logout" class="btn-logout">🚪 Logout</button>
+                </div>
+            </aside>
+
+            <div class="main-area">
+                <header class="topbar">
+                    <div class="topbar-left">
+                        <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu">☰</button>
+                        ${topbarBrandHtml}
+                    </div>
+                    <div class="topbar-right">
+                        ${topbarRightHtml}
+                    </div>
+                </header>
+                ${demoBanner}
+                <main class="page-content" id="page-content">
+                    ${contentHtml}
+                </main>
+            </div>
+        </div>
+    `;
+
+    const sidebar = document.getElementById("sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+    const toggleMenu = (open) => {
+        sidebar.classList.toggle("open", open);
+        backdrop.classList.toggle("open", open);
+    };
+
+    document.getElementById("mobile-menu-btn").addEventListener("click", () => toggleMenu(true));
+    backdrop.addEventListener("click", () => toggleMenu(false));
+    document.getElementById("btn-logout").addEventListener("click", onLogout);
+
+    app.querySelectorAll("[data-route]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            toggleMenu(false);
+            onNavigate(btn.dataset.route);
+        });
+    });
+}
