@@ -1,0 +1,9 @@
+logging:
+  level:
+    com.starplatform: DEBUG
+    org.flywaydb: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: when_authorized

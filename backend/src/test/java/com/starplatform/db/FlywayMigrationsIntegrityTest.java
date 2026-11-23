@@ -1,0 +1,55 @@
+package com.starplatform.db;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class FlywayMigrationsIntegrityTest {
+
+    @Test
+    void phaseOneFoundationMigrationsExistAndDefineCoreTables() throws Exception {
+        List<String> expectedMigrations = List.of(
+                "db/migration/V1__create_identity_tables.sql",
+                "db/migration/V2__create_institution_tables.sql",
+                "db/migration/V3__create_authorization_tables.sql",
+                "db/migration/V4__enable_phase2_row_level_security.sql",
+                "db/migration/V5__create_subscription_and_audit_tables.sql",
+                "db/migration/V6__create_academic_tables.sql",
+                "db/migration/V7__create_student_and_teacher_tables.sql",
+                "db/migration/V8__create_attendance_tables.sql",
+                "db/migration/V9__create_examination_tables.sql",
+                "db/migration/V10__create_grading_tables.sql",
+                "db/migration/V11__create_reporting_tables.sql"
+        );
+
+        for (String path : expectedMigrations) {
+            ClassPathResource resource = new ClassPathResource(path);
+            assertThat(resource.exists())
+                    .as("Migration %s must exist on classpath", path)
+                    .isTrue();
+
+            String sql = resource.getContentAsString(StandardCharsets.UTF_8);
+            assertThat(sql).isNotBlank();
+        }
+
+        String v1 = new ClassPathResource("db/migration/V1__create_identity_tables.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v1).contains("users", "user_sessions", "password_reset_tokens");
+
+        String v2 = new ClassPathResource("db/migration/V2__create_institution_tables.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v2).contains("institutions", "institution_photos", "institution_settings", "institution_memberships");
+
+        String v3 = new ClassPathResource("db/migration/V3__create_authorization_tables.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v3).contains("roles", "permissions", "role_permissions", "platform_user_roles", "membership_roles", "SUPER_ADMIN", "SCHOOL_ADMIN");
+
+        String v4 = new ClassPathResource("db/migration/V4__enable_phase2_row_level_security.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v4).contains("ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY", "app_current_institution_id");
+    }
+}

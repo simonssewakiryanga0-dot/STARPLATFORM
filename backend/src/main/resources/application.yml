@@ -1,0 +1,92 @@
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: star-platform-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/star_platform_db}
+    username: ${DB_USERNAME:star_app}
+    password: ${DB_PASSWORD:change_me_star_app_password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: StarPlatformHikariPool
+      maximum-pool-size: 15
+      minimum-idle: 5
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/star_platform_db}
+    user: ${FLYWAY_USER:star_migrator}
+    password: ${FLYWAY_PASSWORD:change_me_star_migrator_password}
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: UTC
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 15MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-none}] %logger{36} - %msg%n"
+  level:
+    root: INFO
+    com.starplatform: INFO
+
+star:
+  platform:
+    version: 1.0.0
+  jwt:
+    secret: ${JWT_SECRET:DEV_ONLY_FALLBACK_CHANGE_ME_STAR_PLATFORM_256_BIT_SECRET_KEY_2026_UG}
+    issuer: star-platform
+    access-expiration-seconds: ${JWT_ACCESS_EXPIRATION_SECONDS:900}
+    refresh-expiration-seconds: ${JWT_REFRESH_EXPIRATION_SECONDS:604800}
+  bootstrap:
+    super-admin-email: ${STAR_BOOTSTRAP_SUPER_ADMIN_EMAIL:}
+    super-admin-password: ${STAR_BOOTSTRAP_SUPER_ADMIN_PASSWORD:}
+    super-admin-first-name: ${STAR_BOOTSTRAP_SUPER_ADMIN_FIRST_NAME:Simon}
+    super-admin-last-name: ${STAR_BOOTSTRAP_SUPER_ADMIN_LAST_NAME:Ssewakiryanga}
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+      - http://localhost:5500
+      - http://127.0.0.1:5500

@@ -1,0 +1,42 @@
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.local
+.env.*.local
+*.jks
+*.p12
+*.pem
+
+# Maven / Java Build Outputs
+backend/target/
+desktop-javafx/target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+
+# IDE & Editor Files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local Uploaded Media / Runtime Storage
+uploads/
+storage/
+logs/
+tmp/
+
+# Node / Future Mobile
+node_modules/
+dist/
+.expo/
