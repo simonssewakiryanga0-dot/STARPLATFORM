@@ -1,6 +1,7 @@
 package com.starplatform.security;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 
@@ -18,9 +19,17 @@ public class RlsSessionManager {
     private EntityManager entityManager;
 
     public void applyContext(UUID institutionId, UUID userId, boolean superAdmin) {
-        setLocal("app.current_institution_id", institutionId != null ? institutionId.toString() : "");
-        setLocal("app.current_user_id", userId != null ? userId.toString() : "");
-        setLocal("app.is_super_admin", Boolean.toString(superAdmin));
+        entityManager
+                .createNativeQuery(
+                        "SELECT set_config('app.current_institution_id', :institutionId, true), " +
+                        "set_config('app.current_user_id', :userId, true), " +
+                        "set_config('app.is_super_admin', :superAdmin, true)"
+                )
+                .setParameter("institutionId", institutionId != null ? institutionId.toString() : "")
+                .setParameter("userId", userId != null ? userId.toString() : "")
+                .setParameter("superAdmin", Boolean.toString(superAdmin))
+                .setFlushMode(FlushModeType.COMMIT)
+                .getSingleResult();
     }
 
     public void applyCurrentTenantContext() {
@@ -30,13 +39,5 @@ public class RlsSessionManager {
         } else {
             applyContext(ctx.institutionId(), ctx.userId(), ctx.superAdmin());
         }
-    }
-
-    private void setLocal(String key, String value) {
-        entityManager
-                .createNativeQuery("SELECT set_config(:key, :value, true)")
-                .setParameter("key", key)
-                .setParameter("value", value)
-                .getSingleResult();
     }
 }
