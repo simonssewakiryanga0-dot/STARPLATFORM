@@ -22,10 +22,10 @@ public interface InstitutionRepository extends JpaRepository<Institution, UUID> 
             SELECT i FROM Institution i
             WHERE (:type IS NULL OR i.institutionType = :type)
               AND (:status IS NULL OR i.status = :status)
-              AND (:search IS NULL
-                   OR LOWER(i.institutionName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(i.institutionCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR (i.district IS NOT NULL AND LOWER(i.district) LIKE LOWER(CONCAT('%', :search, '%'))))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(i.institutionName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(i.institutionCode) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR (i.district IS NOT NULL AND LOWER(i.district) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))))
             ORDER BY i.createdAt DESC
             """)
     Page<Institution> search(

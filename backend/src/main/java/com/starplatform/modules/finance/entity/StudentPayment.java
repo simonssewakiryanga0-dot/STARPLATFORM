@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,7 +43,8 @@ public class StudentPayment {
     @Column(name = "amount_paid", nullable = false, precision = 14, scale = 2)
     private BigDecimal amountPaid;
 
-    @Column(name = "currency_code", nullable = false, length = 3)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "currency_code", nullable = false, length = 3, columnDefinition = "CHAR(3)")
     private String currencyCode = "UGX";
 
     @Enumerated(EnumType.STRING)

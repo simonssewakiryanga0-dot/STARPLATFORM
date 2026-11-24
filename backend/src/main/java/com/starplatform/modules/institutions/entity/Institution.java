@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Registered educational institution (Primary, Secondary, Vocational, Technical, College, University).
@@ -56,7 +58,8 @@ public class Institution extends BaseAuditEntity {
     @Column(name = "district", length = 100)
     private String district;
 
-    @Column(name = "country_code", nullable = false, length = 2)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "country_code", nullable = false, length = 2, columnDefinition = "CHAR(2)")
     private String countryCode = "UG";
 
     @Column(name = "logo_key", columnDefinition = "TEXT")

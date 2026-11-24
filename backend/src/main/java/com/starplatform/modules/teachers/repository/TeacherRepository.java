@@ -24,11 +24,11 @@ public interface TeacherRepository extends JpaRepository<Teacher, UUID> {
             SELECT t FROM Teacher t
             WHERE t.institutionId = :institutionId
               AND (:status IS NULL OR t.employmentStatus = :status)
-              AND (:department IS NULL OR LOWER(t.department) = LOWER(:department))
-              AND (:search IS NULL
-                   OR LOWER(t.firstName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(t.lastName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(t.staffNumber) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:department AS string) IS NULL OR LOWER(t.department) = LOWER(CAST(:department AS string)))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(t.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(t.lastName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(t.staffNumber) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY t.createdAt DESC
             """)
     Page<Teacher> searchByInstitution(

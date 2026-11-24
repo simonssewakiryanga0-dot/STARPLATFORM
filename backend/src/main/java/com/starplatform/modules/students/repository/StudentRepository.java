@@ -24,10 +24,10 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
             SELECT s FROM Student s
             WHERE s.institutionId = :institutionId
               AND (:status IS NULL OR s.status = :status)
-              AND (:search IS NULL
-                   OR LOWER(s.firstName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(s.lastName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(s.admissionNumber) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (CAST(:search AS string) IS NULL
+                   OR LOWER(s.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(s.lastName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(s.admissionNumber) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
             ORDER BY s.createdAt DESC
             """)
     Page<Student> searchByInstitution(

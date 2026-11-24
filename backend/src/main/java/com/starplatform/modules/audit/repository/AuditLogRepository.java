@@ -15,11 +15,11 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
     @Query("""
             SELECT a FROM AuditLog a
             WHERE (:institutionId IS NULL OR a.institutionId = :institutionId)
-              AND (:action IS NULL OR LOWER(a.action) = LOWER(:action))
+              AND (CAST(:action AS string) IS NULL OR LOWER(a.action) = LOWER(CAST(:action AS string)))
               AND (:level IS NULL OR a.level = :level)
-              AND (:search IS NULL OR LOWER(a.action) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(a.entityType) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR (a.reason IS NOT NULL AND LOWER(a.reason) LIKE LOWER(CONCAT('%', :search, '%'))))
+              AND (CAST(:search AS string) IS NULL OR LOWER(a.action) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR LOWER(a.entityType) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                   OR (a.reason IS NOT NULL AND LOWER(a.reason) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))))
             ORDER BY a.createdAt DESC
             """)
     Page<AuditLog> search(
