@@ -2,30 +2,38 @@ package com.starplatform.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.starplatform.desktop.api.StarApiClient;
+import com.starplatform.desktop.ui.SchoolAdminPaneFactory;
+import com.starplatform.desktop.ui.SuperAdminPaneFactory;
+import com.starplatform.desktop.ui.UiComponents;
 import javafx.application.Application;
-import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-import java.io.InputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * STAR PLATFORM JavaFX 21 Desktop Application.
- * Adapts smoothly across desktop and laptop window sizes using responsive BorderPane + FlowPane
- * layouts, uses the exact original STAR PLATFORM logo, and consumes /api/v1 over HTTP.
+ * Glossy Royal Blue / Star Red / Frosted Glass UI consuming /api/v1 over HTTP
+ * with strict role & multi-tenant isolation and the exact original STAR PLATFORM logo.
  */
 public class StarDesktopApp extends Application {
 
@@ -34,183 +42,323 @@ public class StarDesktopApp extends Application {
     );
 
     private Stage primaryStage;
+    private final Map<String, Button> navButtons = new LinkedHashMap<>();
+    private ScrollPane contentScroll;
+    private String activeRoute;
+    private SuperAdminPaneFactory superAdminViews;
+    private SchoolAdminPaneFactory schoolAdminViews;
+
+    private record NavItem(String route, String label) {}
 
     @Override
     public void start(Stage stage) {
         this.primaryStage = stage;
         stage.setTitle("STAR PLATFORM — Learn • Manage • Excel");
-        stage.setMinWidth(820);
-        stage.setMinHeight(580);
+        stage.setMinWidth(1020);
+        stage.setMinHeight(680);
         showLoginScene();
         stage.show();
     }
 
     private void showLoginScene() {
-        VBox root = new VBox(16);
+        VBox root = new VBox(18);
         root.setAlignment(Pos.CENTER);
         root.getStyleClass().add("login-root");
         root.setPadding(new Insets(32));
 
-        ImageView logoView = loadOfficialLogo(150);
+        StackPane logoFrame = UiComponents.framedOfficialLogo(150);
+        logoFrame.setMaxWidth(Region.USE_PREF_SIZE);
 
         VBox card = new VBox(12);
-        card.setMaxWidth(400);
+        card.setMaxWidth(420);
         card.getStyleClass().add("login-card");
         card.setPadding(new Insets(28));
 
         Label heading = new Label("Welcome Back");
         heading.getStyleClass().add("login-title");
-        Label subtitle = new Label("Log in to your school via STAR PLATFORM Desktop");
+        Label subtitle = new Label("Sign in to STAR PLATFORM Desktop (" + apiClient.getBaseUrl() + ")");
         subtitle.getStyleClass().add("login-subtitle");
+        subtitle.setWrapText(true);
+
+        Label healthPill = new Label("Checking API connection...");
+        healthPill.getStyleClass().add("pill-live");
+        UiComponents.runAsync(apiClient::getHealth, health -> {
+            healthPill.setText("● Live API Connected (v" + health.path("version").asText("1.0.0") + ")");
+            healthPill.getStyleClass().setAll("pill-live");
+        }, err -> {
+            healthPill.setText("● Backend Offline — Start Spring Boot on port 8080");
+            healthPill.getStyleClass().setAll("pill-offline");
+        });
 
         TextField identifierField = new TextField();
-        identifierField.setPromptText("VU-SF-1024 or email@school.ac.ug");
+        identifierField.setPromptText("superadmin@starplatform.ug or admin@school.ac.ug");
         PasswordField passwordField = new PasswordField();
-        passwordField.setPromptText("Password");
+        passwordField.setPromptText("Enter your password");
 
         Label statusLabel = new Label();
         statusLabel.getStyleClass().add("error-label");
+        statusLabel.setWrapText(true);
 
-        Button loginBtn = new Button("Login");
+        Button loginBtn = new Button("Login to STAR PLATFORM →");
         loginBtn.getStyleClass().add("btn-primary");
         loginBtn.setMaxWidth(Double.MAX_VALUE);
 
-        loginBtn.setOnAction(e -> {
+        Runnable doLogin = () -> {
             String id = identifierField.getText().trim();
             String pwd = passwordField.getText();
             if (id.isEmpty() || pwd.isEmpty()) {
-                statusLabel.setText("Please enter your Registration Number/Email and Password.");
+                statusLabel.setText("Please enter your Registration Number / Email and Password.");
                 return;
             }
             loginBtn.setDisable(true);
-            statusLabel.setText("Signing in...");
-            new Thread(() -> {
-                try {
-                    JsonNode authData = apiClient.login(id, pwd);
-                    Platform.runLater(() -> showDashboardScene(authData));
-                } catch (Exception ex) {
-                    Platform.runLater(() -> {
+            statusLabel.getStyleClass().setAll("muted-label");
+            statusLabel.setText("Authenticating securely via /api/v1/auth/login...");
+
+            UiComponents.runAsync(() -> apiClient.login(id, pwd),
+                    this::showWorkspaceScene,
+                    ex -> {
+                        statusLabel.getStyleClass().setAll("error-label");
                         statusLabel.setText("Login failed: " + ex.getMessage());
                         loginBtn.setDisable(false);
                     });
-                }
-            }).start();
-        });
+        };
+
+        loginBtn.setOnAction(e -> doLogin.run());
+        passwordField.setOnAction(e -> doLogin.run());
 
         card.getChildren().addAll(
-                heading, subtitle,
-                new Label("Registration Number / Username"), identifierField,
-                new Label("Password"), passwordField,
-                statusLabel, loginBtn
+                heading,
+                subtitle,
+                healthPill,
+                UiComponents.formField("Email / Registration Number", identifierField),
+                UiComponents.formField("Password", passwordField),
+                statusLabel,
+                loginBtn
         );
 
-        if (logoView != null) {
-            root.getChildren().add(logoView);
-        }
-        root.getChildren().add(card);
+        root.getChildren().addAll(logoFrame, card);
 
-        Scene scene = new Scene(root, 1080, 700);
+        Scene scene = new Scene(root, 1180, 740);
         attachStylesheet(scene);
         primaryStage.setScene(scene);
     }
 
-    private void showDashboardScene(JsonNode authData) {
+    private void showWorkspaceScene(JsonNode authData) {
         JsonNode user = authData.path("user");
         boolean isSuperAdmin = user.path("superAdmin").asBoolean(false);
-        String schoolName = user.path("institution").path("name").asText("Registered School");
-
-        BorderPane layout = new BorderPane();
-        layout.getStyleClass().add("app-root");
-
-        // Glossy Royal Blue Left Sidebar
-        VBox sidebar = new VBox(8);
-        sidebar.setPrefWidth(240);
-        sidebar.setPadding(new Insets(18, 14, 18, 14));
-        sidebar.getStyleClass().add("sidebar");
-
-        ImageView logoView = loadOfficialLogo(128);
-        if (logoView != null) {
-            VBox logoBox = new VBox(logoView);
-            logoBox.setAlignment(Pos.CENTER);
-            logoBox.setPadding(new Insets(0, 0, 12, 0));
-            sidebar.getChildren().add(logoBox);
+        String firstName = user.path("firstName").asText("User");
+        String lastName = user.path("lastName").asText("");
+        String fullName = (firstName + " " + lastName).trim();
+        String schoolName = UiComponents.firstText(user.path("institution"), "name", "institutionName");
+        if ("-".equals(schoolName)) {
+            schoolName = "Registered School";
         }
 
-        Button dashBtn = new Button("Dashboard");
-        dashBtn.getStyleClass().add("nav-btn-active");
-        dashBtn.setMaxWidth(Double.MAX_VALUE);
+        this.superAdminViews = isSuperAdmin ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
+        this.schoolAdminViews = !isSuperAdmin ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate) : null;
 
-        Button logoutBtn = new Button("Logout");
+        BorderPane appRoot = new BorderPane();
+        appRoot.getStyleClass().add("app-root");
+        appRoot.setPadding(new Insets(12));
+
+        // 1. Floating Rounded Glossy Royal Blue Left Sidebar (matching mockup!)
+        VBox sidebar = buildSidebar(isSuperAdmin, schoolName);
+        BorderPane.setMargin(sidebar, new Insets(0, 14, 0, 0));
+        appRoot.setLeft(sidebar);
+
+        // 2. Right Column: Dual Frosted Top Glass Pills + Scrollable Module Workspace
+        HBox topHeader = buildDualTopHeader(isSuperAdmin, schoolName, fullName);
+
+        contentScroll = new ScrollPane();
+        contentScroll.setFitToWidth(true);
+        contentScroll.getStyleClass().add("content-scroll");
+        contentScroll.setPadding(new Insets(12, 4, 12, 0));
+
+        VBox rightColumn = new VBox(10, topHeader, contentScroll);
+        VBox.setVgrow(contentScroll, Priority.ALWAYS);
+        appRoot.setCenter(rightColumn);
+
+        Scene scene = new Scene(appRoot, 1320, 820);
+        attachStylesheet(scene);
+        primaryStage.setScene(scene);
+
+        navigate(isSuperAdmin ? "sa-dashboard" : "sch-dashboard");
+    }
+
+    private VBox buildSidebar(boolean isSuperAdmin, String schoolName) {
+        navButtons.clear();
+
+        VBox sidebar = new VBox(7);
+        sidebar.setPrefWidth(228);
+        sidebar.setMinWidth(215);
+        sidebar.setPadding(new Insets(16, 12, 14, 12));
+        sidebar.getStyleClass().add("sidebar");
+
+        StackPane logoFrame = UiComponents.framedOfficialLogo(122);
+        logoFrame.setMaxWidth(Region.USE_PREF_SIZE);
+        VBox logoBox = new VBox(logoFrame);
+        logoBox.setAlignment(Pos.CENTER);
+        logoBox.setPadding(new Insets(0, 0, 8, 0));
+        sidebar.getChildren().add(logoBox);
+
+        Label sectionLbl = new Label(isSuperAdmin ? "SUPER ADMIN MENU" : schoolName.toUpperCase(Locale.ROOT));
+        sectionLbl.getStyleClass().add("sidebar-section");
+        sectionLbl.setWrapText(true);
+        sidebar.getChildren().add(sectionLbl);
+
+        List<NavItem> items = isSuperAdmin
+                ? List.of(
+                        new NavItem("sa-dashboard", "🏠   Dashboard"),
+                        new NavItem("sa-schools", "🏫   Schools"),
+                        new NavItem("sa-add-school", "➕   Add School"),
+                        new NavItem("sa-subscriptions", "💎   Subscriptions"),
+                        new NavItem("sa-audit", "🛡️   Audit Logs"),
+                        new NavItem("sa-support", "🎧   Help & Support")
+                )
+                : List.of(
+                        new NavItem("sch-dashboard", "🏠   Dashboard"),
+                        new NavItem("sch-students", "🎓   Students"),
+                        new NavItem("sch-teachers", "👨‍🏫   Teachers"),
+                        new NavItem("sch-classes", "🏛️   Classes"),
+                        new NavItem("sch-subjects", "📚   Subjects"),
+                        new NavItem("sch-finance", "💰   Finance (UGX)"),
+                        new NavItem("sch-library", "📖   Library"),
+                        new NavItem("sch-support", "📢   Notices & Support")
+                );
+
+        for (NavItem item : items) {
+            Button btn = new Button(item.label());
+            btn.getStyleClass().add("nav-btn");
+            btn.setMaxWidth(Double.MAX_VALUE);
+            btn.setOnAction(e -> navigate(item.route()));
+            navButtons.put(item.route(), btn);
+            sidebar.getChildren().add(btn);
+        }
+
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        Button logoutBtn = new Button("🚪   Logout");
         logoutBtn.getStyleClass().add("btn-danger");
         logoutBtn.setMaxWidth(Double.MAX_VALUE);
         logoutBtn.setOnAction(e -> {
-            apiClient.logout();
-            showLoginScene();
+            UiComponents.runAsync(() -> {
+                apiClient.logout();
+                return true;
+            }, ok -> showLoginScene(), err -> showLoginScene());
         });
 
-        VBox spacer = new VBox();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
-        sidebar.getChildren().addAll(dashBtn, spacer, logoutBtn);
+        Region stripeWhite = new Region();
+        stripeWhite.getStyleClass().add("sidebar-stripe-white");
+        Region stripeRed = new Region();
+        stripeRed.getStyleClass().add("sidebar-stripe-red");
+        VBox bottomAccent = new VBox(3, stripeWhite, stripeRed);
+        bottomAccent.setPadding(new Insets(8, 2, 0, 2));
 
-        // Role-Isolated Top Bar
-        HBox topbar = new HBox(16);
-        topbar.setAlignment(Pos.CENTER_LEFT);
-        topbar.setPadding(new Insets(14, 24, 14, 24));
-        topbar.getStyleClass().add("topbar");
-
-        Label brandLabel = new Label(isSuperAdmin ? "STAR PLATFORM — Multi-School Management System" : schoolName);
-        brandLabel.getStyleClass().add("topbar-title");
-        Label userLabel = new Label("Welcome, " + user.path("firstName").asText("User"));
-        userLabel.getStyleClass().add("pill-badge");
-
-        HBox topSpacer = new HBox();
-        HBox.setHgrow(topSpacer, Priority.ALWAYS);
-        topbar.getChildren().addAll(brandLabel, topSpacer, userLabel);
-
-        // Responsive FlowPane Dashboard Cards (wraps automatically when window resizes!)
-        FlowPane kpiFlow = new FlowPane(16, 16);
-        kpiFlow.setPadding(new Insets(24));
-        kpiFlow.getChildren().addAll(
-                kpiCard(isSuperAdmin ? "Role: Super Admin" : "School: " + schoolName, "Authenticated via /api/v1", "kpi-blue"),
-                kpiCard("Multi-Tenant Isolation", "PostgreSQL RLS Active", "kpi-red"),
-                kpiCard("Client Mode", "JavaFX 21 Desktop", "kpi-green")
-        );
-
-        BorderPane center = new BorderPane();
-        center.setTop(topbar);
-        center.setCenter(kpiFlow);
-
-        layout.setLeft(sidebar);
-        layout.setCenter(center);
-
-        Scene scene = new Scene(layout, 1180, 740);
-        attachStylesheet(scene);
-        primaryStage.setScene(scene);
+        sidebar.getChildren().addAll(spacer, logoutBtn, bottomAccent);
+        return sidebar;
     }
 
-    private VBox kpiCard(String title, String subtitle, String styleClass) {
-        VBox box = new VBox(6);
-        box.setPrefWidth(260);
-        box.setPadding(new Insets(18));
-        box.getStyleClass().addAll("kpi-card", styleClass);
-        Label t = new Label(title);
-        t.getStyleClass().add("kpi-title");
-        Label s = new Label(subtitle);
-        s.getStyleClass().add("kpi-sub");
-        box.getChildren().addAll(t, s);
-        return box;
-    }
+    private HBox buildDualTopHeader(boolean isSuperAdmin, String schoolName, String fullName) {
+        // Left Glass Pill: STAR PLATFORM (Super Admin) or Isolated School Name (School Admin)
+        Region accentBar = new Region();
+        accentBar.getStyleClass().add("brand-accent-bar");
+        accentBar.setPrefHeight(36);
 
-    private ImageView loadOfficialLogo(double width) {
-        try (InputStream is = getClass().getResourceAsStream("/brand/star-platform-logo.jpg")) {
-            if (is == null) return null;
-            ImageView iv = new ImageView(new Image(is));
-            iv.setPreserveRatio(true);
-            iv.setFitWidth(width);
-            return iv;
-        } catch (Exception ex) {
-            return null;
+        VBox brandTexts = new VBox(1);
+        if (isSuperAdmin) {
+            Label starLbl = new Label("STAR ");
+            starLbl.getStyleClass().add("brand-star");
+            Label platLbl = new Label("PLATFORM");
+            platLbl.getStyleClass().add("brand-platform");
+            HBox titleLine = new HBox(starLbl, platLbl);
+            Label sub = new Label("Multi-School Management System");
+            sub.getStyleClass().add("topbar-sub");
+            brandTexts.getChildren().addAll(titleLine, sub);
+        } else {
+            Label schTitle = new Label(schoolName);
+            schTitle.getStyleClass().add("brand-star");
+            Label sub = new Label("School Management Workspace • Isolated Tenant");
+            sub.getStyleClass().add("topbar-sub");
+            brandTexts.getChildren().addAll(schTitle, sub);
         }
+
+        HBox leftPill = new HBox(10, accentBar, brandTexts);
+        leftPill.setAlignment(Pos.CENTER_LEFT);
+        leftPill.setPadding(new Insets(10, 18, 10, 14));
+        leftPill.getStyleClass().add("top-glass-pill");
+
+        // Right Glass Pill: Role Pill + Live Indicator + Refresh + User Pill + Live Date Pill
+        Label roleLbl = new Label(isSuperAdmin ? "👑  Super Admin" : "🏫  School Admin");
+        roleLbl.getStyleClass().add("role-pill-title");
+        HBox rolePill = new HBox(roleLbl);
+        rolePill.setAlignment(Pos.CENTER);
+        rolePill.getStyleClass().add("role-pill-dark");
+
+        Label livePill = new Label("● Live PG 18");
+        livePill.getStyleClass().add("pill-live");
+
+        Button refreshBtn = new Button("🔄");
+        refreshBtn.getStyleClass().add("btn-outline");
+        refreshBtn.setOnAction(e -> {
+            if (activeRoute != null) navigate(activeRoute);
+        });
+
+        Label userNameLbl = new Label("👤 " + fullName);
+        userNameLbl.getStyleClass().add("user-pill-name");
+        HBox userPill = new HBox(userNameLbl);
+        userPill.setAlignment(Pos.CENTER);
+        userPill.getStyleClass().add("user-pill");
+
+        String todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH));
+        Label datePill = new Label("📅  " + todayStr);
+        datePill.getStyleClass().add("date-pill");
+
+        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill);
+        rightPill.setAlignment(Pos.CENTER_RIGHT);
+        rightPill.setPadding(new Insets(8, 14, 8, 14));
+        rightPill.getStyleClass().add("top-glass-pill");
+        HBox.setHgrow(rightPill, Priority.ALWAYS);
+
+        HBox bar = new HBox(12, leftPill, rightPill);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        return bar;
+    }
+
+    private void navigate(String route) {
+        this.activeRoute = route;
+        navButtons.forEach((key, btn) -> {
+            btn.getStyleClass().removeAll("nav-btn", "nav-btn-active");
+            btn.getStyleClass().add(key.equals(route) ? "nav-btn-active" : "nav-btn");
+        });
+
+        Node view;
+        if (superAdminViews != null) {
+            view = switch (route) {
+                case "sa-schools" -> superAdminViews.buildSchoolsDirectory();
+                case "sa-add-school" -> superAdminViews.buildAddSchoolForm();
+                case "sa-subscriptions" -> superAdminViews.buildSubscriptionsView();
+                case "sa-audit" -> superAdminViews.buildAuditLogsView();
+                case "sa-support" -> superAdminViews.buildSupportTicketsView();
+                default -> superAdminViews.buildDashboard();
+            };
+        } else {
+            view = switch (route) {
+                case "sch-students" -> schoolAdminViews.buildStudentsView();
+                case "sch-teachers" -> schoolAdminViews.buildTeachersView();
+                case "sch-classes" -> schoolAdminViews.buildClassesView();
+                case "sch-subjects" -> schoolAdminViews.buildSubjectsView();
+                case "sch-finance" -> schoolAdminViews.buildFinanceView();
+                case "sch-library" -> schoolAdminViews.buildLibraryView();
+                case "sch-support" -> schoolAdminViews.buildSupportView();
+                default -> schoolAdminViews.buildDashboard();
+            };
+        }
+
+        VBox wrapper = new VBox(view);
+        wrapper.setPadding(new Insets(2, 8, 18, 2));
+        contentScroll.setContent(wrapper);
+        contentScroll.setVvalue(0);
     }
 
     private void attachStylesheet(Scene scene) {
