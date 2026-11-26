@@ -12,30 +12,29 @@ import java.util.UUID;
 
 public interface TeacherRepository extends JpaRepository<Teacher, UUID> {
 
-    Optional<Teacher> findByIdAndInstitutionId(UUID id, UUID institutionId);
+        Optional<Teacher> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
-    boolean existsByInstitutionIdAndStaffNumberIgnoreCase(UUID institutionId, String staffNumber);
+        boolean existsByInstitutionIdAndStaffNumberIgnoreCase(UUID institutionId, String staffNumber);
 
-    long countByInstitutionId(UUID institutionId);
+        long countByInstitutionId(UUID institutionId);
 
-    long countByInstitutionIdAndEmploymentStatus(UUID institutionId, Teacher.EmploymentStatus status);
+        long countByInstitutionIdAndEmploymentStatus(UUID institutionId, Teacher.EmploymentStatus status);
 
-    @Query("""
-            SELECT t FROM Teacher t
-            WHERE t.institutionId = :institutionId
-              AND (:status IS NULL OR t.employmentStatus = :status)
-              AND (CAST(:department AS string) IS NULL OR LOWER(t.department) = LOWER(CAST(:department AS string)))
-              AND (CAST(:search AS string) IS NULL
-                   OR LOWER(t.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
-                   OR LOWER(t.lastName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
-                   OR LOWER(t.staffNumber) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
-            ORDER BY t.createdAt DESC
-            """)
-    Page<Teacher> searchByInstitution(
-            @Param("institutionId") UUID institutionId,
-            @Param("status") Teacher.EmploymentStatus status,
-            @Param("department") String department,
-            @Param("search") String search,
-            Pageable pageable
-    );
+        @Query("""
+                        SELECT t FROM Teacher t
+                        WHERE t.institutionId = :institutionId
+                          AND (:status IS NULL OR t.employmentStatus = :status)
+                          AND (CAST(:department AS string) IS NULL OR LOWER(t.department) = LOWER(CAST(:department AS string)))
+                          AND (CAST(:search AS string) IS NULL
+                               OR LOWER(t.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                               OR LOWER(t.lastName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))
+                               OR LOWER(t.staffNumber) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))
+                        ORDER BY t.createdAt DESC
+                        """)
+        Page<Teacher> searchByInstitution(
+                        @Param("institutionId") UUID institutionId,
+                        @Param("status") Teacher.EmploymentStatus status,
+                        @Param("department") String department,
+                        @Param("search") String search,
+                        Pageable pageable);
 }
