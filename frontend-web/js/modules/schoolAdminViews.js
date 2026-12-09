@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { renderAttendanceView } from "./attendanceView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -293,17 +294,6 @@ async function renderSubjectsView() {
                 } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
             });
         }
-    };
-}
-
-async function renderAttendanceView() {
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Attendance Register</h2><p>Capture daily class/subject attendance with Present, Absent, and Late tracking.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>✅ Daily Attendance Summary</h3></div><div class="card-body">
-                <p style="margin:0;color:#415a77;">Connected to <code>POST /api/v1/attendance/sessions</code> and <code>POST /api/v1/attendance/sessions/{id}/records</code> with automatic duplicate prevention and percentage calculation.</p>
-            </div></div>
-        `
     };
 }
 

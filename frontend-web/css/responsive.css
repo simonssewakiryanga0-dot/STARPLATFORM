@@ -50,8 +50,14 @@
 @media (max-width: 768px) {
     .grid-2,
     .grid-3,
-    .form-grid {
+    .form-grid,
+    .attendance-filter-grid {
         grid-template-columns: 1fr;
+    }
+
+    .attendance-roster-toolbar {
+        flex-direction: column;
+        align-items: stretch;
     }
 
     .quick-actions-grid {
