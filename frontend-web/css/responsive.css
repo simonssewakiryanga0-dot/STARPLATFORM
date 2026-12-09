@@ -51,24 +51,28 @@
     .grid-2,
     .grid-3,
     .form-grid,
-<<<<<<< HEAD
     .attendance-filter-grid,
-    .marks-selector-grid {
+    .marks-selector-grid,
+    .exam-detail-grid {
         grid-template-columns: 1fr;
     }
 
     .attendance-roster-toolbar,
     .marks-toolbar,
-    .marks-row-actions {
-=======
-    .exam-detail-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .exam-actions {
->>>>>>> feature/school-admin-examinations-ui
+    .marks-row-actions,
+    .exam-actions,
+    .finance-row-actions {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .finance-tabs {
+        flex-direction: column;
+    }
+
+    .finance-tab {
+        width: 100%;
+        text-align: center;
     }
 
     .quick-actions-grid {
