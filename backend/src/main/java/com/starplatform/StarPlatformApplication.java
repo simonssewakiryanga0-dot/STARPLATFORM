@@ -10,7 +10,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
  * and future React Native Mobile Applications through /api/v1.
  *
  * Transaction management runs at order = 1 so every @Transactional boundary
- * opens BEFORE RlsTransactionAspect (order = 10) sets PostgreSQL RLS session variables.
+ * opens BEFORE RlsTransactionAspect (order = 10) sets PostgreSQL RLS session
+ * variables.
  */
 @SpringBootApplication
 @EnableTransactionManagement(order = 1)
