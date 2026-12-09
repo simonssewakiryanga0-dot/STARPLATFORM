@@ -4,7 +4,8 @@
  * ============================================================================ */
 
 @media (max-width: 1200px) {
-    .kpi-grid {
+    .kpi-grid,
+    .report-selector-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .grid-3 {
@@ -51,22 +52,19 @@
     .grid-2,
     .grid-3,
     .form-grid,
-<<<<<<< HEAD
     .attendance-filter-grid,
-    .marks-selector-grid {
+    .marks-selector-grid,
+    .exam-detail-grid,
+    .report-selector-grid {
         grid-template-columns: 1fr;
     }
 
     .attendance-roster-toolbar,
     .marks-toolbar,
-    .marks-row-actions {
-=======
-    .exam-detail-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .exam-actions {
->>>>>>> feature/school-admin-examinations-ui
+    .marks-row-actions,
+    .exam-actions,
+    .report-actions,
+    .report-row-actions {
         flex-direction: column;
         align-items: stretch;
     }
