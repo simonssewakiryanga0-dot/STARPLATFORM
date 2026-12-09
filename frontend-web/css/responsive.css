@@ -51,6 +51,7 @@
     .grid-2,
     .grid-3,
     .form-grid,
+<<<<<<< HEAD
     .attendance-filter-grid,
     .marks-selector-grid {
         grid-template-columns: 1fr;
@@ -59,6 +60,13 @@
     .attendance-roster-toolbar,
     .marks-toolbar,
     .marks-row-actions {
+=======
+    .exam-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .exam-actions {
+>>>>>>> feature/school-admin-examinations-ui
         flex-direction: column;
         align-items: stretch;
     }
