@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderAttendanceView } from "./attendanceView.js";
 
 /**
@@ -304,38 +305,6 @@ async function renderExamsView() {
             <div class="glass-card"><div class="card-header"><h3>📝 Examinations</h3></div><div class="card-body">
                 <p style="margin:0;color:#415a77;">Connected to <code>GET/POST /api/v1/examinations</code> and <code>POST /api/v1/examinations/{id}/publish</code>.</p>
             </div></div>
-        `
-    };
-}
-
-async function renderResultsReportCardsView() {
-    const school = authStore.getUser()?.institution || { name: "T & T Junior School", district: "Kampala", motto: "Together for Academic Excellence" };
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Results & Report Cards</h2><p>Automated weighted grading engine and official PDF Student Report Cards.</p></div></section>
-            <div class="glass-card">
-                <div class="card-header"><h3>👁️ Official Report Card Preview</h3></div>
-                <div class="card-body">
-                    <div class="preview-sheet">
-                        <div class="preview-header">
-                            <img src="${APP_CONFIG.BRAND_LOGO_PATH}" alt="STAR PLATFORM">
-                            <div style="text-align:center;flex:1;">
-                                <h3 style="margin:0;color:#0d47a1;">${escapeHtml(school.name)}</h3>
-                                <div style="font-size:0.82rem;color:#415a77;">${escapeHtml(school.district || "Kampala")}, Uganda</div>
-                                <div style="font-style:italic;color:#d50000;font-size:0.84rem;">"${escapeHtml(school.motto || "Together for Academic Excellence")}"</div>
-                            </div>
-                        </div>
-                        <div class="table-responsive"><table class="data-table">
-                            <thead><tr><th>Subject</th><th>Test 1 (30)</th><th>Test 2 (30)</th><th>Exam (40)</th><th>Total (100)</th><th>Grade</th><th>Remarks</th></tr></thead>
-                            <tbody>
-                                <tr><td>Mathematics</td><td>28</td><td>30</td><td>38</td><td><strong>96</strong></td><td><span class="badge badge-success">A</span></td><td>Excellent</td></tr>
-                                <tr><td>English</td><td>26</td><td>28</td><td>36</td><td><strong>90</strong></td><td><span class="badge badge-success">A</span></td><td>Very Good</td></tr>
-                                <tr><td>Science</td><td>27</td><td>26</td><td>35</td><td><strong>88</strong></td><td><span class="badge badge-info">B</span></td><td>Good</td></tr>
-                            </tbody>
-                        </table></div>
-                    </div>
-                </div>
-            </div>
         `
     };
 }
