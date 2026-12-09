@@ -8,6 +8,7 @@ import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderReportCardsView } from "./reportCardsView.js";
 import { renderFinanceView } from "./financeView.js";
+import { renderLibraryView } from "./libraryView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -299,24 +300,6 @@ async function renderSubjectsView() {
                 } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
             });
         }
-    };
-}
-
-async function renderLibraryView() {
-    let books = [{ title: "Clean Code", author: "Robert C. Martin", isbn: "978-0132350884", resourceType: "PHYSICAL_BOOK", totalCopies: 10, availableCopies: 10 }];
-    if (!authStore.isDemoMode()) {
-        try { books = (await apiRequest("/library/resources")).data || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Library Management</h2><p>Manage physical books, digital e-books, borrowing records, and overdue fines.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>📖 Library Catalogue (${books.length})</h3></div><div class="card-body">
-                <div class="table-responsive"><table class="data-table">
-                    <thead><tr><th>Title</th><th>Author</th><th>ISBN</th><th>Type</th><th>Available / Total</th></tr></thead>
-                    <tbody>${books.map(b => `<tr><td><strong>${escapeHtml(b.title)}</strong></td><td>${escapeHtml(b.author || "-")}</td><td>${escapeHtml(b.isbn || "-")}</td><td>${escapeHtml(b.resourceType)}</td><td><span class="badge badge-success">${b.availableCopies} / ${b.totalCopies}</span></td></tr>`).join("")}</tbody>
-                </table></div>
-            </div></div>
-        `
     };
 }
 
