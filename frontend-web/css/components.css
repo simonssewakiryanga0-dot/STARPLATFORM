@@ -435,7 +435,6 @@
     color: var(--text-muted);
 }
 
-<<<<<<< HEAD
 /* Marks Entry & Grading Module Helpers */
 .marks-selector-grid {
     display: grid;
@@ -518,11 +517,10 @@
     cursor: pointer;
 }
 
-.marks-alert {
-=======
-/* Examinations Module Helpers */
-.exam-alert {
->>>>>>> feature/school-admin-examinations-ui
+.marks-alert,
+.exam-alert,
+.attendance-alert,
+.report-alert {
     padding: 12px 16px;
     border-radius: var(--radius-md);
     font-size: 0.88rem;
@@ -531,11 +529,10 @@
     border: 1px solid transparent;
 }
 
-<<<<<<< HEAD
-.marks-alert.info    { background: #e3f2fd; color: #0d47a1; border-color: #bbdefb; }
-.marks-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
-.marks-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
-.marks-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+.marks-alert.info, .exam-alert.info, .attendance-alert.info, .report-alert.info          { background: #e3f2fd; color: #0d47a1; border-color: #bbdefb; }
+.marks-alert.success, .exam-alert.success, .attendance-alert.success, .report-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
+.marks-alert.warning, .exam-alert.warning, .attendance-alert.warning, .report-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
+.marks-alert.error, .exam-alert.error, .attendance-alert.error, .report-alert.error      { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
 
 .marks-score-input {
     width: 110px;
@@ -584,20 +581,6 @@
     cursor: pointer;
 }
 
-.attendance-alert {
-    padding: 12px 16px;
-    border-radius: var(--radius-md);
-    font-size: 0.88rem;
-    font-weight: 600;
-    margin-bottom: var(--space-4);
-    border: 1px solid transparent;
-}
-
-.attendance-alert.info    { background: #e3f2fd; color: #0d47a1; border-color: #bbdefb; }
-.attendance-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
-.attendance-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
-.attendance-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
-
 .attendance-status-group {
     display: flex;
     flex-wrap: wrap;
@@ -637,12 +620,9 @@
     min-height: 36px;
     padding: 6px 10px;
     font-size: 0.84rem;
-=======
-.exam-alert.info    { background: #e3f2fd; color: #0d47a1; border-color: #bbdefb; }
-.exam-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
-.exam-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
-.exam-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+}
 
+/* Examinations Module Helpers */
 .exam-detail-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -659,5 +639,32 @@
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
->>>>>>> feature/school-admin-examinations-ui
+}
+
+/* Report Cards Module Helpers */
+.report-selector-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-3);
+}
+
+.report-meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--royal-blue-50);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.86rem;
+    margin-bottom: var(--space-4);
+}
+
+.report-actions,
+.report-row-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
 }
