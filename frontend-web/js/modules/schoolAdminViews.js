@@ -3,12 +3,10 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
-<<<<<<< HEAD
 import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderAttendanceView } from "./attendanceView.js";
-=======
 import { renderExamsView } from "./examinationsView.js";
->>>>>>> feature/school-admin-examinations-ui
+import { renderLibraryView } from "./libraryView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -302,61 +300,6 @@ async function renderSubjectsView() {
     };
 }
 
-<<<<<<< HEAD
-async function renderExamsView() {
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Examination Management</h2><p>Schedule Physical and Online examinations with automatic class conflict detection.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>📝 Examinations</h3></div><div class="card-body">
-                <p style="margin:0;color:#415a77;">Connected to <code>GET/POST /api/v1/examinations</code> and <code>POST /api/v1/examinations/{id}/publish</code>.</p>
-=======
-async function renderAttendanceView() {
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Attendance Register</h2><p>Capture daily class/subject attendance with Present, Absent, and Late tracking.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>✅ Daily Attendance Summary</h3></div><div class="card-body">
-                <p style="margin:0;color:#415a77;">Connected to <code>POST /api/v1/attendance/sessions</code> and <code>POST /api/v1/attendance/sessions/{id}/records</code> with automatic duplicate prevention and percentage calculation.</p>
->>>>>>> feature/school-admin-examinations-ui
-            </div></div>
-        `
-    };
-}
-
-<<<<<<< HEAD
-=======
-async function renderResultsReportCardsView() {
-    const school = authStore.getUser()?.institution || { name: "T & T Junior School", district: "Kampala", motto: "Together for Academic Excellence" };
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Results & Report Cards</h2><p>Automated weighted grading engine and official PDF Student Report Cards.</p></div></section>
-            <div class="glass-card">
-                <div class="card-header"><h3>👁️ Official Report Card Preview</h3></div>
-                <div class="card-body">
-                    <div class="preview-sheet">
-                        <div class="preview-header">
-                            <img src="${APP_CONFIG.BRAND_LOGO_PATH}" alt="STAR PLATFORM">
-                            <div style="text-align:center;flex:1;">
-                                <h3 style="margin:0;color:#0d47a1;">${escapeHtml(school.name)}</h3>
-                                <div style="font-size:0.82rem;color:#415a77;">${escapeHtml(school.district || "Kampala")}, Uganda</div>
-                                <div style="font-style:italic;color:#d50000;font-size:0.84rem;">"${escapeHtml(school.motto || "Together for Academic Excellence")}"</div>
-                            </div>
-                        </div>
-                        <div class="table-responsive"><table class="data-table">
-                            <thead><tr><th>Subject</th><th>Test 1 (30)</th><th>Test 2 (30)</th><th>Exam (40)</th><th>Total (100)</th><th>Grade</th><th>Remarks</th></tr></thead>
-                            <tbody>
-                                <tr><td>Mathematics</td><td>28</td><td>30</td><td>38</td><td><strong>96</strong></td><td><span class="badge badge-success">A</span></td><td>Excellent</td></tr>
-                                <tr><td>English</td><td>26</td><td>28</td><td>36</td><td><strong>90</strong></td><td><span class="badge badge-success">A</span></td><td>Very Good</td></tr>
-                                <tr><td>Science</td><td>27</td><td>26</td><td>35</td><td><strong>88</strong></td><td><span class="badge badge-info">B</span></td><td>Good</td></tr>
-                            </tbody>
-                        </table></div>
-                    </div>
-                </div>
-            </div>
-        `
-    };
-}
-
->>>>>>> feature/school-admin-examinations-ui
 async function renderFinanceView() {
     let summary = { totalIncome: 45250000, totalExpenses: 32680000, netBalance: 12570000, pendingFees: 3200000, collectionRatePercent: 76.3, currencyCode: "UGX" };
     if (!authStore.isDemoMode()) {
@@ -371,24 +314,6 @@ async function renderFinanceView() {
                 <div class="kpi-card red"><div class="kpi-icon">🧮</div><div><div class="kpi-value">UGX ${Number(summary.netBalance).toLocaleString()}</div><div class="kpi-label">Net Balance</div></div></div>
                 <div class="kpi-card purple"><div class="kpi-icon">⏳</div><div><div class="kpi-value">UGX ${Number(summary.pendingFees).toLocaleString()}</div><div class="kpi-label">Pending Fees (${summary.collectionRatePercent}% Paid)</div></div></div>
             </section>
-        `
-    };
-}
-
-async function renderLibraryView() {
-    let books = [{ title: "Clean Code", author: "Robert C. Martin", isbn: "978-0132350884", resourceType: "PHYSICAL_BOOK", totalCopies: 10, availableCopies: 10 }];
-    if (!authStore.isDemoMode()) {
-        try { books = (await apiRequest("/library/resources")).data || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Library Management</h2><p>Manage physical books, digital e-books, borrowing records, and overdue fines.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>📖 Library Catalogue (${books.length})</h3></div><div class="card-body">
-                <div class="table-responsive"><table class="data-table">
-                    <thead><tr><th>Title</th><th>Author</th><th>ISBN</th><th>Type</th><th>Available / Total</th></tr></thead>
-                    <tbody>${books.map(b => `<tr><td><strong>${escapeHtml(b.title)}</strong></td><td>${escapeHtml(b.author || "-")}</td><td>${escapeHtml(b.isbn || "-")}</td><td>${escapeHtml(b.resourceType)}</td><td><span class="badge badge-success">${b.availableCopies} / ${b.totalCopies}</span></td></tr>`).join("")}</tbody>
-                </table></div>
-            </div></div>
         `
     };
 }
