@@ -64,9 +64,19 @@
     .marks-row-actions,
     .exam-actions,
     .report-actions,
-    .report-row-actions {
+    .report-row-actions,
+    .finance-row-actions {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .finance-tabs {
+        flex-direction: column;
+    }
+
+    .finance-tab {
+        width: 100%;
+        text-align: center;
     }
 
     .quick-actions-grid {

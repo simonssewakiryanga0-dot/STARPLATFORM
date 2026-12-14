@@ -7,6 +7,7 @@ import { renderAttendanceView } from "./attendanceView.js";
 import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderReportCardsView } from "./reportCardsView.js";
+import { renderFinanceView } from "./financeView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -298,24 +299,6 @@ async function renderSubjectsView() {
                 } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
             });
         }
-    };
-}
-
-async function renderFinanceView() {
-    let summary = { totalIncome: 45250000, totalExpenses: 32680000, netBalance: 12570000, pendingFees: 3200000, collectionRatePercent: 76.3, currencyCode: "UGX" };
-    if (!authStore.isDemoMode()) {
-        try { summary = (await apiRequest("/finance/summary")).data; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>School Finance (UGX)</h2><p>Track tuition fees, Mobile Money / Cash / Bank payments, expenses, and PDF receipts.</p></div></section>
-            <section class="kpi-grid">
-                <div class="kpi-card blue"><div class="kpi-icon">💰</div><div><div class="kpi-value">UGX ${Number(summary.totalIncome).toLocaleString()}</div><div class="kpi-label">Total Income</div></div></div>
-                <div class="kpi-card green"><div class="kpi-icon">📉</div><div><div class="kpi-value">UGX ${Number(summary.totalExpenses).toLocaleString()}</div><div class="kpi-label">Total Expenses</div></div></div>
-                <div class="kpi-card red"><div class="kpi-icon">🧮</div><div><div class="kpi-value">UGX ${Number(summary.netBalance).toLocaleString()}</div><div class="kpi-label">Net Balance</div></div></div>
-                <div class="kpi-card purple"><div class="kpi-icon">⏳</div><div><div class="kpi-value">UGX ${Number(summary.pendingFees).toLocaleString()}</div><div class="kpi-label">Pending Fees (${summary.collectionRatePercent}% Paid)</div></div></div>
-            </section>
-        `
     };
 }
 
