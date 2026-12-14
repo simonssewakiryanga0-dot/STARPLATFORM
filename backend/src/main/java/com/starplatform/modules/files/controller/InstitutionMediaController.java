@@ -1,12 +1,8 @@
 package com.starplatform.modules.files.controller;
 
 import com.starplatform.common.exception.ForbiddenException;
-import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.infrastructure.storage.LocalFileStorageService;
-import com.starplatform.modules.institutions.entity.Institution;
-import com.starplatform.modules.institutions.entity.InstitutionPhoto;
-import com.starplatform.modules.institutions.repository.InstitutionPhotoRepository;
-import com.starplatform.modules.institutions.repository.InstitutionRepository;
+import com.starplatform.modules.institutions.service.SchoolAdminService;
 import com.starplatform.security.StarPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,17 +26,14 @@ import java.util.UUID;
 @Tag(name = "Institution Media", description = "Authorized access to original school logos and photographs")
 public class InstitutionMediaController {
 
-    private final InstitutionRepository institutionRepository;
-    private final InstitutionPhotoRepository photoRepository;
+    private final SchoolAdminService schoolAdminService;
     private final LocalFileStorageService fileStorageService;
 
     public InstitutionMediaController(
-            InstitutionRepository institutionRepository,
-            InstitutionPhotoRepository photoRepository,
+            SchoolAdminService schoolAdminService,
             LocalFileStorageService fileStorageService
     ) {
-        this.institutionRepository = institutionRepository;
-        this.photoRepository = photoRepository;
+        this.schoolAdminService = schoolAdminService;
         this.fileStorageService = fileStorageService;
     }
 
@@ -51,12 +44,7 @@ public class InstitutionMediaController {
             @PathVariable UUID institutionId
     ) {
         ensureAuthorized(principal, institutionId);
-        Institution institution = institutionRepository.findById(institutionId)
-                .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
-        if (institution.getLogoKey() == null || institution.getLogoKey().isBlank()) {
-            throw new ResourceNotFoundException("LOGO_NOT_FOUND", "School logo has not been uploaded");
-        }
-        return serveImage(institution.getLogoKey());
+        return serveImage(schoolAdminService.getLogoStorageKey(institutionId));
     }
 
     @GetMapping("/photos/{photoId}")
@@ -67,9 +55,7 @@ public class InstitutionMediaController {
             @PathVariable UUID photoId
     ) {
         ensureAuthorized(principal, institutionId);
-        InstitutionPhoto photo = photoRepository.findByIdAndInstitutionId(photoId, institutionId)
-                .orElseThrow(() -> new ResourceNotFoundException("PHOTO_NOT_FOUND", "School photo not found"));
-        return serveImage(photo.getPhotoKey());
+        return serveImage(schoolAdminService.getPhotoStorageKey(institutionId, photoId));
     }
 
     private void ensureAuthorized(StarPrincipal principal, UUID institutionId) {

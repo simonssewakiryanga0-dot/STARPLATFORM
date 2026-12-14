@@ -81,7 +81,8 @@
     .teachers-toolbar,
     .teachers-row-actions,
     .academics-tabs,
-    .academics-row-actions {
+    .academics-row-actions,
+    .settings-tabs {
         flex-direction: column;
         align-items: stretch;
     }
@@ -98,7 +99,8 @@
     .library-tab,
     .students-tab,
     .teachers-tab,
-    .academics-tab {
+    .academics-tab,
+    .settings-tab {
         width: 100%;
     }
 
