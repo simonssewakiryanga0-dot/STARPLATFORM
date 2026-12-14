@@ -867,10 +867,12 @@ function bindStudentsView(root) {
 
         const res = await apiRequest(`/students?${params.toString()}`);
         const pageData = res.data || {};
+        const pagination = pageData.pagination || {};
         state.students = pageData.items || [];
-        state.page = pageData.page || 0;
-        state.totalElements = pageData.totalElements ?? state.students.length;
-        state.totalPages = Math.max(1, pageData.totalPages || 1);
+        state.page = pagination.page ?? pageData.page ?? 0;
+        state.size = pagination.size ?? state.size;
+        state.totalElements = pagination.totalElements ?? pageData.totalElements ?? state.students.length;
+        state.totalPages = Math.max(1, pagination.totalPages ?? pageData.totalPages ?? 1);
 
         state.studentMap.clear();
         state.students.forEach((s) => state.studentMap.set(s.id, s));

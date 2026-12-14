@@ -165,8 +165,9 @@ export async function renderTeachersView() {
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label" for="tch-filter-dept">Department</label>
-                                <input class="form-control" id="tch-filter-dept" list="tch-dept-datalist" placeholder="Filter by department...">
-                                <datalist id="tch-dept-datalist"></datalist>
+                                <select class="form-control" id="tch-filter-dept">
+                                    <option value="">All Departments</option>
+                                </select>
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label" for="tch-filter-type">Employment Type</label>
@@ -180,6 +181,11 @@ export async function renderTeachersView() {
                         <div class="teachers-toolbar" style="margin-top:12px;">
                             <div style="font-size:0.84rem;color:var(--text-muted);" id="tch-page-summary">Loading teachers...</div>
                             <div class="teachers-row-actions">
+                                <select class="form-control" id="tch-page-size" aria-label="Rows per page" style="width:auto;min-height:34px;padding:4px 10px;font-size:0.84rem;">
+                                    <option value="20">20 / page</option>
+                                    <option value="50" selected>50 / page</option>
+                                    <option value="100">100 / page</option>
+                                </select>
                                 <button type="button" class="btn btn-ghost btn-sm" id="tch-clear-filters-btn">✖ Clear Filters</button>
                                 <button type="button" class="btn btn-primary btn-sm" id="tch-goto-register-btn">➕ Register New Teacher</button>
                             </div>
@@ -477,6 +483,7 @@ function bindTeachersView(root) {
     const state = {
         teachers: [],
         teacherMap: new Map(),
+        knownDepartments: new Set(),
         activeAssignmentsAll: [],
         activeCountByTeacher: new Map(),
         years: [],
@@ -514,8 +521,8 @@ function bindTeachersView(root) {
     const searchInput = root.querySelector("#tch-search-input");
     const filterStatus = root.querySelector("#tch-filter-status");
     const filterDept = root.querySelector("#tch-filter-dept");
-    const deptDatalist = root.querySelector("#tch-dept-datalist");
     const filterType = root.querySelector("#tch-filter-type");
+    const pageSizeSelect = root.querySelector("#tch-page-size");
     const pageSummary = root.querySelector("#tch-page-summary");
     const clearFiltersBtn = root.querySelector("#tch-clear-filters-btn");
     const gotoRegisterBtn = root.querySelector("#tch-goto-register-btn");
@@ -635,9 +642,19 @@ function bindTeachersView(root) {
         kpiOther.textContent = String(otherCount);
     }
 
-    function renderDepartmentSuggestions() {
-        const depts = Array.from(new Set(state.teachers.map((t) => (t.department || "").trim()).filter(Boolean))).sort();
-        deptDatalist.innerHTML = depts.map((d) => `<option value="${escapeHtml(d)}"></option>`).join("");
+    function renderDepartmentOptions() {
+        state.teachers.forEach((t) => {
+            const dept = (t.department || "").trim();
+            if (dept) state.knownDepartments.add(dept);
+        });
+        const prev = filterDept.value;
+        const depts = Array.from(state.knownDepartments).sort((a, b) => a.localeCompare(b));
+        filterDept.innerHTML = `<option value="">All Departments</option>` + depts.map((d) => `
+            <option value="${escapeHtml(d)}">${escapeHtml(d)}</option>
+        `).join("");
+        if (prev && state.knownDepartments.has(prev)) {
+            filterDept.value = prev;
+        }
     }
 
     function renderProfileSelector() {
@@ -944,16 +961,18 @@ function bindTeachersView(root) {
 
         const res = await apiRequest(`/teachers?${params.toString()}`);
         const pageData = res.data || {};
+        const pagination = pageData.pagination || {};
         state.teachers = pageData.items || [];
-        state.page = pageData.page || 0;
-        state.totalElements = pageData.totalElements ?? state.teachers.length;
-        state.totalPages = Math.max(1, pageData.totalPages || 1);
+        state.page = pagination.page ?? pageData.page ?? 0;
+        state.size = pagination.size ?? state.size;
+        state.totalElements = pagination.totalElements ?? pageData.totalElements ?? state.teachers.length;
+        state.totalPages = Math.max(1, pagination.totalPages ?? pageData.totalPages ?? 1);
         state.loading = false;
 
         state.teacherMap.clear();
         state.teachers.forEach((t) => state.teacherMap.set(t.id, t));
 
-        renderDepartmentSuggestions();
+        renderDepartmentOptions();
         renderSummaryCards();
         renderProfileSelector();
         renderDirectoryTable();
@@ -1219,9 +1238,13 @@ function bindTeachersView(root) {
         }, 280);
     };
     searchInput.addEventListener("input", debouncedReload);
-    filterDept.addEventListener("input", debouncedReload);
+    filterDept.addEventListener("change", () => loadTeachersPage(0).catch((err) => showBanner("error", err.message)));
     filterStatus.addEventListener("change", () => loadTeachersPage(0).catch((err) => showBanner("error", err.message)));
     filterType.addEventListener("change", () => renderDirectoryTable());
+    pageSizeSelect.addEventListener("change", () => {
+        state.size = Math.min(Math.max(Number(pageSizeSelect.value) || 50, 1), 100);
+        loadTeachersPage(0).catch((err) => showBanner("error", err.message));
+    });
 
     clearFiltersBtn.addEventListener("click", () => {
         searchInput.value = "";
