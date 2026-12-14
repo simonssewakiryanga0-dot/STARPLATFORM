@@ -53,7 +53,7 @@ async function navigate(route) {
     let view;
     if (role === "SUPER_ADMIN") {
         view = await renderSuperAdminRoute(targetRoute, navigate);
-    } else if (targetRoute.startsWith("tc-") || targetRoute.startsWith("st-")) {
+    } else if (role === "TEACHER" || role === "STUDENT" || targetRoute.startsWith("tc-") || targetRoute.startsWith("st-")) {
         view = await renderRolePortalRoute(targetRoute);
     } else {
         view = await renderSchoolAdminRoute(targetRoute, navigate);

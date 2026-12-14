@@ -4,15 +4,18 @@
  * ============================================================================ */
 
 @media (max-width: 1200px) {
+
     .kpi-grid,
     .report-selector-grid,
     .students-filter-grid,
     .teachers-filter-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
     .grid-3 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
     .grid-2-1 {
         grid-template-columns: 1fr;
     }
@@ -51,6 +54,7 @@
 }
 
 @media (max-width: 768px) {
+
     .grid-2,
     .grid-3,
     .form-grid,
@@ -81,8 +85,7 @@
     .teachers-toolbar,
     .teachers-row-actions,
     .academics-tabs,
-    .academics-row-actions,
-    .settings-tabs {
+    .academics-row-actions {
         flex-direction: column;
         align-items: stretch;
     }
@@ -100,8 +103,20 @@
     .students-tab,
     .teachers-tab,
     .academics-tab,
-    .settings-tab {
+    .settings-tab,
+    .portal-tab {
         width: 100%;
+    }
+
+    .portal-selector-grid,
+    .portal-quick-grid,
+    .portal-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .portal-inline-filter {
+        width: 100%;
+        min-width: 0;
     }
 
     .quick-actions-grid {

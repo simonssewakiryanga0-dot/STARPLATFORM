@@ -149,6 +149,7 @@ public class GradingController {
     }
 
     @GetMapping("/results")
+    @PreAuthorize("hasAnyAuthority('marks.enter', 'marks.approve', 'results.publish', 'reportcard.generate', 'student.read')")
     @Operation(summary = "List calculated results for an academic period")
     public ResponseEntity<ApiResponse<List<CalculatedResultDto>>> listResults(
             @AuthenticationPrincipal StarPrincipal principal,

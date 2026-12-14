@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface StudentPaymentRepository extends JpaRepository<StudentPayment, UUID> {
     List<StudentPayment> findAllByInstitutionIdOrderByPaymentDateDescCreatedAtDesc(UUID institutionId);
+    List<StudentPayment> findAllByInstitutionIdAndStudentIdOrderByPaymentDateDescCreatedAtDesc(UUID institutionId, UUID studentId);
     Optional<StudentPayment> findByIdAndInstitutionId(UUID id, UUID institutionId);
     long countByInstitutionId(UUID institutionId);
 }

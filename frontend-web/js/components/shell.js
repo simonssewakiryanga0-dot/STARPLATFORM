@@ -32,17 +32,17 @@ export const ROLE_MENUS = {
         { id: "sc-support", label: "Help & Support", icon: "❓" }
     ],
     TEACHER: [
-        { id: "tc-dashboard", label: "Dashboard", icon: "🏠" },
-        { id: "sc-attendance", label: "Record Attendance", icon: "✅" },
-        { id: "sc-marks", label: "Enter Student Marks", icon: "📊" },
-        { id: "sc-exams", label: "Examinations", icon: "📝" },
+        { id: "tc-dashboard", label: "Dashboard & Classes", icon: "🏠" },
+        { id: "tc-attendance", label: "Attendance Register", icon: "✅" },
+        { id: "tc-marks", label: "Marks & Performance", icon: "📊" },
         { id: "tc-profile", label: "My Profile", icon: "👤" }
     ],
     STUDENT: [
         { id: "st-dashboard", label: "Dashboard", icon: "🏠" },
-        { id: "st-results", label: "My Results & Report Cards", icon: "📊" },
+        { id: "st-results", label: "Results & Report Card", icon: "📊" },
         { id: "st-attendance", label: "My Attendance", icon: "📅" },
-        { id: "st-library", label: "Digital Library", icon: "📖" },
+        { id: "st-finance", label: "Fees & Receipts", icon: "💰" },
+        { id: "st-library", label: "Library & Loans", icon: "📖" },
         { id: "st-profile", label: "My Profile", icon: "👤" }
     ],
     ACCOUNTANT: [
