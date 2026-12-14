@@ -1,7 +1,6 @@
 import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
-import { APP_CONFIG } from "../core/config.js";
-import { escapeHtml, showModal } from "../components/modal.js";
+import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { renderStudentsView } from "./studentsView.js";
 import { renderTeachersView } from "./teachersView.js";
@@ -12,7 +11,9 @@ import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderReportCardsView } from "./reportCardsView.js";
 import { renderFinanceView } from "./financeView.js";
 import { renderLibraryView } from "./libraryView.js";
+import { renderNotificationsView } from "./notificationsView.js";
 import { renderSchoolSettingsView } from "./settingsView.js";
+import { renderSchoolSupportView } from "./supportView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -41,16 +42,12 @@ async function renderSchoolDashboard(onNavigate) {
     const school = authStore.getUser()?.institution || { name: "Registered School", motto: "Learn • Grow • Excel", district: "Kampala", countryCode: "UG" };
     let data = {
         school,
-        totalStudents: 1245,
-        activeStudents: 1220,
-        totalTeachers: 86,
-        activeTeachers: 86,
-        totalClasses: 32,
-        totalSubjects: 24,
-        recentStudents: [
-            { admissionNumber: "STU-2026-001", firstName: "Grace", lastName: "Nankinga", status: "ACTIVE" },
-            { admissionNumber: "STU-2026-002", firstName: "Daniel", lastName: "Kato", status: "ACTIVE" }
-        ]
+        totalStudents: 0,
+        activeStudents: 0,
+        totalTeachers: 0,
+        activeTeachers: 0,
+        totalClasses: 0,
+        totalSubjects: 0
     };
 
     if (!authStore.isDemoMode()) {
@@ -103,61 +100,6 @@ async function renderSchoolDashboard(onNavigate) {
         `,
         bind: (root) => {
             root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
-        }
-    };
-}
-
-async function renderNotificationsView() {
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Notifications & Communication</h2><p>Compose announcements for Students, Teachers, or the entire school.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>📢 Send Announcement</h3></div><div class="card-body">
-                <form id="announce-form">
-                    <div class="form-group"><label class="form-label">Title <span class="req">*</span></label><input class="form-control" name="title" required placeholder="Next Term Fees Reminder"></div>
-                    <div class="form-group"><label class="form-label">Audience</label><select class="form-control" name="targetAudience"><option value="ALL_SCHOOL">All Students & Staff</option><option value="STUDENTS">Students Only</option><option value="TEACHERS">Teachers Only</option></select></div>
-                    <div class="form-group"><label class="form-label">Message <span class="req">*</span></label><textarea class="form-control" rows="4" name="message" required></textarea></div>
-                    <button type="submit" class="btn btn-primary">📤 Send Announcement</button>
-                </form>
-            </div></div>
-        `,
-        bind: () => {
-            document.getElementById("announce-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const payload = Object.fromEntries(new FormData(e.target).entries());
-                if (authStore.isDemoMode()) { showToast("Preview Mode: Announcement validated!", "info"); return; }
-                try {
-                    await apiRequest("/notifications/announcements", { method: "POST", body: JSON.stringify(payload) });
-                    showToast("Announcement broadcast successfully!", "success");
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
-        }
-    };
-}
-
-async function renderSchoolSupportView() {
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Help & Support</h2><p>Submit a support ticket directly to the STAR PLATFORM support team.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>🎧 Create Support Ticket</h3></div><div class="card-body">
-                <form id="ticket-form">
-                    <div class="form-group"><label class="form-label">Category</label><select class="form-control" name="category"><option>Technical Issue</option><option>Report Card Issue</option><option>Billing & Subscription</option><option>Account Access</option></select></div>
-                    <div class="form-group"><label class="form-label">Subject <span class="req">*</span></label><input class="form-control" name="subject" required></div>
-                    <div class="form-group"><label class="form-label">Description <span class="req">*</span></label><textarea class="form-control" rows="4" name="description" required></textarea></div>
-                    <button type="submit" class="btn btn-primary">📤 Submit Ticket</button>
-                </form>
-            </div></div>
-        `,
-        bind: () => {
-            document.getElementById("ticket-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (authStore.isDemoMode()) { showToast("Preview Mode: Support ticket validated!", "info"); return; }
-                try {
-                    const res = await apiRequest("/support/tickets", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) });
-                    showModal({ type: "success", title: "Ticket Submitted", message: `Reference Number: ${res.data.referenceNumber}` });
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
         }
     };
 }

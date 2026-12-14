@@ -14,6 +14,8 @@ public interface TeacherRepository extends JpaRepository<Teacher, UUID> {
 
         Optional<Teacher> findByIdAndInstitutionId(UUID id, UUID institutionId);
 
+        Optional<Teacher> findByUserIdAndInstitutionId(UUID userId, UUID institutionId);
+
         boolean existsByInstitutionIdAndStaffNumberIgnoreCase(UUID institutionId, String staffNumber);
 
         long countByInstitutionId(UUID institutionId);

@@ -33,13 +33,13 @@ import java.util.Map;
 /**
  * STAR PLATFORM JavaFX 21 Desktop Application.
  * Glossy Royal Blue / Star Red / Frosted Glass UI consuming /api/v1 over HTTP
- * with strict role & multi-tenant isolation and the exact original STAR PLATFORM logo.
+ * with strict role & multi-tenant isolation and the exact original STAR
+ * PLATFORM logo.
  */
 public class StarDesktopApp extends Application {
 
     private final StarApiClient apiClient = new StarApiClient(
-            System.getProperty("star.api.url", "http://localhost:8080/api/v1")
-    );
+            System.getProperty("star.api.url", "http://localhost:8080/api/v1"));
 
     private Stage primaryStage;
     private final Map<String, Button> navButtons = new LinkedHashMap<>();
@@ -48,7 +48,8 @@ public class StarDesktopApp extends Application {
     private SuperAdminPaneFactory superAdminViews;
     private SchoolAdminPaneFactory schoolAdminViews;
 
-    private record NavItem(String route, String label) {}
+    private record NavItem(String route, String label) {
+    }
 
     @Override
     public void start(Stage stage) {
@@ -133,8 +134,7 @@ public class StarDesktopApp extends Application {
                 UiComponents.formField("Email / Registration Number", identifierField),
                 UiComponents.formField("Password", passwordField),
                 statusLabel,
-                loginBtn
-        );
+                loginBtn);
 
         root.getChildren().addAll(logoFrame, card);
 
@@ -155,7 +155,8 @@ public class StarDesktopApp extends Application {
         }
 
         this.superAdminViews = isSuperAdmin ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
-        this.schoolAdminViews = !isSuperAdmin ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate) : null;
+        this.schoolAdminViews = !isSuperAdmin ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
 
         BorderPane appRoot = new BorderPane();
         appRoot.getStyleClass().add("app-root");
@@ -213,8 +214,7 @@ public class StarDesktopApp extends Application {
                         new NavItem("sa-add-school", "➕   Add School"),
                         new NavItem("sa-subscriptions", "💎   Subscriptions"),
                         new NavItem("sa-audit", "🛡️   Audit Logs"),
-                        new NavItem("sa-support", "🎧   Help & Support")
-                )
+                        new NavItem("sa-support", "🎧   Help & Support"))
                 : List.of(
                         new NavItem("sch-dashboard", "🏠   Dashboard"),
                         new NavItem("sch-students", "🎓   Students"),
@@ -223,8 +223,7 @@ public class StarDesktopApp extends Application {
                         new NavItem("sch-subjects", "📚   Subjects"),
                         new NavItem("sch-finance", "💰   Finance (UGX)"),
                         new NavItem("sch-library", "📖   Library"),
-                        new NavItem("sch-support", "📢   Notices & Support")
-                );
+                        new NavItem("sch-support", "📢   Notices & Support"));
 
         for (NavItem item : items) {
             Button btn = new Button(item.label());
@@ -260,7 +259,8 @@ public class StarDesktopApp extends Application {
     }
 
     private HBox buildDualTopHeader(boolean isSuperAdmin, String schoolName, String fullName) {
-        // Left Glass Pill: STAR PLATFORM (Super Admin) or Isolated School Name (School Admin)
+        // Left Glass Pill: STAR PLATFORM (Super Admin) or Isolated School Name (School
+        // Admin)
         Region accentBar = new Region();
         accentBar.getStyleClass().add("brand-accent-bar");
         accentBar.setPrefHeight(36);
@@ -288,7 +288,8 @@ public class StarDesktopApp extends Application {
         leftPill.setPadding(new Insets(10, 18, 10, 14));
         leftPill.getStyleClass().add("top-glass-pill");
 
-        // Right Glass Pill: Role Pill + Live Indicator + Refresh + User Pill + Live Date Pill
+        // Right Glass Pill: Role Pill + Live Indicator + Refresh + User Pill + Live
+        // Date Pill
         Label roleLbl = new Label(isSuperAdmin ? "👑  Super Admin" : "🏫  School Admin");
         roleLbl.getStyleClass().add("role-pill-title");
         HBox rolePill = new HBox(roleLbl);
@@ -301,7 +302,8 @@ public class StarDesktopApp extends Application {
         Button refreshBtn = new Button("🔄");
         refreshBtn.getStyleClass().add("btn-outline");
         refreshBtn.setOnAction(e -> {
-            if (activeRoute != null) navigate(activeRoute);
+            if (activeRoute != null)
+                navigate(activeRoute);
         });
 
         Label userNameLbl = new Label("👤 " + fullName);

@@ -9,5 +9,6 @@ import java.util.UUID;
 
 public interface BookBorrowingRepository extends JpaRepository<BookBorrowing, UUID> {
     List<BookBorrowing> findAllByInstitutionIdOrderByIssueDateDescCreatedAtDesc(UUID institutionId);
+    List<BookBorrowing> findAllByInstitutionIdAndStudentIdOrderByIssueDateDescCreatedAtDesc(UUID institutionId, UUID studentId);
     Optional<BookBorrowing> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }
