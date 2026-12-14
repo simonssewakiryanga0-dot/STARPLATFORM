@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { renderStudentsView } from "./studentsView.js";
 import { renderAttendanceView } from "./attendanceView.js";
 import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
@@ -99,60 +100,6 @@ async function renderSchoolDashboard(onNavigate) {
         `,
         bind: (root) => {
             root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
-        }
-    };
-}
-
-async function renderStudentsView() {
-    let students = [
-        { admissionNumber: "STU-2026-001", firstName: "Grace", lastName: "Nankinga", gender: "Female", status: "ACTIVE" },
-        { admissionNumber: "STU-2026-002", firstName: "Daniel", lastName: "Kato", gender: "Male", status: "ACTIVE" }
-    ];
-    if (!authStore.isDemoMode()) {
-        try { students = (await apiRequest("/students?size=50")).data.items || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Student Management</h2><p>Register students with auto-generated Admission Numbers and manage enrollments.</p></div></section>
-            <div class="grid-2-1">
-                <div class="glass-card">
-                    <div class="card-header"><h3>🎓 Registered Students (${students.length})</h3></div>
-                    <div class="card-body">
-                        <div class="table-responsive"><table class="data-table">
-                            <thead><tr><th>Admission No.</th><th>Student Name</th><th>Gender</th><th>Status</th></tr></thead>
-                            <tbody>${students.map(s => `<tr><td><strong>${escapeHtml(s.admissionNumber)}</strong></td><td>${escapeHtml(s.firstName)} ${escapeHtml(s.lastName)}</td><td>${escapeHtml(s.gender || "-")}</td><td><span class="badge badge-success">${escapeHtml(s.status)}</span></td></tr>`).join("")}</tbody>
-                        </table></div>
-                    </div>
-                </div>
-                <div class="glass-card">
-                    <div class="card-header"><h3>➕ Register New Student</h3></div>
-                    <div class="card-body">
-                        <form id="student-form">
-                            <div class="form-group"><label class="form-label">First Name <span class="req">*</span></label><input class="form-control" name="firstName" required></div>
-                            <div class="form-group"><label class="form-label">Last Name <span class="req">*</span></label><input class="form-control" name="lastName" required></div>
-                            <div class="form-group"><label class="form-label">Gender</label><select class="form-control" name="gender"><option>Female</option><option>Male</option></select></div>
-                            <div class="form-group"><label class="form-label">Guardian Name</label><input class="form-control" name="guardianName"></div>
-                            <div class="form-group"><label class="form-label">Guardian Phone</label><input class="form-control" name="guardianPhone" placeholder="+256 700 ..."></div>
-                            <button type="submit" class="btn btn-success btn-block">✔ Save Student</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        `,
-        bind: () => {
-            document.getElementById("student-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const payload = Object.fromEntries(new FormData(e.target).entries());
-                if (authStore.isDemoMode()) {
-                    showModal({ type: "success", title: "Preview Validated", message: `Student ${payload.firstName} ${payload.lastName} ready! Connect Spring Boot to persist.` });
-                    return;
-                }
-                try {
-                    const res = await apiRequest("/students", { method: "POST", body: JSON.stringify(payload) });
-                    showModal({ type: "success", title: "Student Registered!", message: `Assigned Admission No.: ${res.data.admissionNumber}` });
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
         }
     };
 }

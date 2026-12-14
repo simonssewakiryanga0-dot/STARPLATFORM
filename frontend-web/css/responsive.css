@@ -5,7 +5,8 @@
 
 @media (max-width: 1200px) {
     .kpi-grid,
-    .report-selector-grid {
+    .report-selector-grid,
+    .students-filter-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .grid-3 {
@@ -55,7 +56,10 @@
     .attendance-filter-grid,
     .marks-selector-grid,
     .exam-detail-grid,
-    .report-selector-grid {
+    .report-selector-grid,
+    .students-filter-grid,
+    .students-enroll-inline-grid,
+    .students-detail-grid {
         grid-template-columns: 1fr;
     }
 
@@ -66,7 +70,10 @@
     .report-actions,
     .report-row-actions,
     .finance-row-actions,
-    .library-tabs {
+    .library-tabs,
+    .students-tabs,
+    .students-toolbar,
+    .students-row-actions {
         flex-direction: column;
         align-items: stretch;
     }
@@ -80,7 +87,8 @@
         text-align: center;
     }
 
-    .library-tab {
+    .library-tab,
+    .students-tab {
         width: 100%;
     }
 
