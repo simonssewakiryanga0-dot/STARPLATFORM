@@ -1,9 +1,8 @@
 package com.starplatform.modules.support.controller;
 
-import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.common.response.ApiResponse;
 import com.starplatform.modules.support.entity.SupportTicket;
-import com.starplatform.modules.support.repository.SupportTicketRepository;
+import com.starplatform.modules.support.service.SupportTicketService;
 import com.starplatform.security.StarPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,10 +30,10 @@ import java.util.UUID;
 @Tag(name = "Help & Support", description = "Support ticket submission and Super Admin resolution")
 public class SupportTicketController {
 
-    private final SupportTicketRepository ticketRepository;
+    private final SupportTicketService ticketService;
 
-    public SupportTicketController(SupportTicketRepository ticketRepository) {
-        this.ticketRepository = ticketRepository;
+    public SupportTicketController(SupportTicketService ticketService) {
+        this.ticketService = ticketService;
     }
 
     public record CreateTicketRequest(
@@ -58,19 +56,8 @@ public class SupportTicketController {
             @AuthenticationPrincipal StarPrincipal principal,
             @Valid @RequestBody CreateTicketRequest req
     ) {
-        long nextSeq = ticketRepository.count() + 1001;
-        SupportTicket ticket = new SupportTicket();
-        ticket.setReferenceNumber("SP-" + nextSeq);
-        ticket.setInstitutionId(principal.institutionId());
-        ticket.setRequesterUserId(principal.userId());
-        ticket.setCategory(req.category().trim());
-        ticket.setSubject(req.subject().trim());
-        ticket.setDescription(req.description().trim());
-        ticket.setPriority(req.priority() != null ? req.priority() : SupportTicket.Priority.NORMAL);
-        ticket.setStatus(SupportTicket.Status.OPEN);
-
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Support ticket submitted", ticketRepository.save(ticket)));
+                .body(ApiResponse.ok("Support ticket submitted", ticketService.createTicket(principal, req)));
     }
 
     @GetMapping
@@ -78,15 +65,7 @@ public class SupportTicketController {
     public ResponseEntity<ApiResponse<List<SupportTicket>>> listTickets(
             @AuthenticationPrincipal StarPrincipal principal
     ) {
-        List<SupportTicket> tickets;
-        if (principal.superAdmin()) {
-            tickets = ticketRepository.findAllByOrderByCreatedAtDesc();
-        } else if (principal.institutionId() != null) {
-            tickets = ticketRepository.findAllByInstitutionIdOrderByCreatedAtDesc(principal.institutionId());
-        } else {
-            tickets = ticketRepository.findAllByRequesterUserIdOrderByCreatedAtDesc(principal.userId());
-        }
-        return ResponseEntity.ok(ApiResponse.ok("Support tickets retrieved", tickets));
+        return ResponseEntity.ok(ApiResponse.ok("Support tickets retrieved", ticketService.listTickets(principal)));
     }
 
     @PatchMapping("/{id}/status")
@@ -97,16 +76,9 @@ public class SupportTicketController {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateTicketStatusRequest req
     ) {
-        SupportTicket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("TICKET_NOT_FOUND", "Support ticket not found"));
-        ticket.setStatus(req.status());
-        ticket.setAssignedOfficer(principal.userId());
-        if (req.resolutionNotes() != null) {
-            ticket.setResolutionNotes(req.resolutionNotes().trim());
-        }
-        if (req.status() == SupportTicket.Status.RESOLVED || req.status() == SupportTicket.Status.CLOSED) {
-            ticket.setResolvedAt(Instant.now());
-        }
-        return ResponseEntity.ok(ApiResponse.ok("Support ticket updated", ticketRepository.save(ticket)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Support ticket updated",
+                ticketService.updateStatus(principal.userId(), id, req)
+        ));
     }
 }
