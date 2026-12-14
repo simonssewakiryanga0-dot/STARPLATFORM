@@ -66,7 +66,8 @@
     .students-enroll-inline-grid,
     .students-detail-grid,
     .teachers-filter-grid,
-    .teachers-detail-grid {
+    .teachers-detail-grid,
+    .comm-form-grid-3 {
         grid-template-columns: 1fr;
     }
 
@@ -85,7 +86,8 @@
     .teachers-toolbar,
     .teachers-row-actions,
     .academics-tabs,
-    .academics-row-actions {
+    .academics-row-actions,
+    .comm-tabs {
         flex-direction: column;
         align-items: stretch;
     }
@@ -104,6 +106,7 @@
     .teachers-tab,
     .academics-tab,
     .settings-tab,
+    .comm-tab,
     .portal-tab {
         width: 100%;
     }
