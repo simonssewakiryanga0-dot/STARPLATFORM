@@ -1,9 +1,8 @@
 package com.starplatform.modules.notifications.controller;
 
-import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.common.response.ApiResponse;
 import com.starplatform.modules.notifications.entity.Notification;
-import com.starplatform.modules.notifications.repository.NotificationRepository;
+import com.starplatform.modules.notifications.service.NotificationService;
 import com.starplatform.security.StarPrincipal;
 import com.starplatform.security.TenantGuard;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,10 +30,10 @@ import java.util.UUID;
 @Tag(name = "Notifications & Announcements", description = "School announcements and personal notifications")
 public class NotificationController {
 
-    private final NotificationRepository notificationRepository;
+    private final NotificationService notificationService;
 
-    public NotificationController(NotificationRepository notificationRepository) {
-        this.notificationRepository = notificationRepository;
+    public NotificationController(NotificationService notificationService) {
+        this.notificationService = notificationService;
     }
 
     public record CreateAnnouncementRequest(
@@ -53,7 +51,7 @@ public class NotificationController {
         UUID institutionId = TenantGuard.requireInstitutionId(principal);
         return ResponseEntity.ok(ApiResponse.ok(
                 "Notifications retrieved",
-                notificationRepository.findAllByInstitutionIdOrderByCreatedAtDesc(institutionId)
+                notificationService.listByInstitution(institutionId)
         ));
     }
 
@@ -62,7 +60,7 @@ public class NotificationController {
     public ResponseEntity<ApiResponse<List<Notification>>> unread(@AuthenticationPrincipal StarPrincipal principal) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Unread notifications retrieved",
-                notificationRepository.findAllByUserIdAndReadAtIsNullOrderByCreatedAtDesc(principal.userId())
+                notificationService.listUnreadForUser(principal.userId())
         ));
     }
 
@@ -74,16 +72,11 @@ public class NotificationController {
             @Valid @RequestBody CreateAnnouncementRequest req
     ) {
         UUID institutionId = TenantGuard.requireInstitutionId(principal);
-        Notification n = new Notification();
-        n.setInstitutionId(institutionId);
-        n.setTitle(req.title().trim());
-        n.setMessage(req.message().trim());
-        n.setTargetAudience(req.targetAudience() != null ? req.targetAudience().toUpperCase() : "ALL_SCHOOL");
-        n.setNotificationType(req.notificationType() != null ? req.notificationType().toUpperCase() : "GENERAL");
-        n.setPriority(req.priority() != null ? req.priority().toUpperCase() : "NORMAL");
-        n.setCreatedBy(principal.userId());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Announcement sent successfully", notificationRepository.save(n)));
+                .body(ApiResponse.ok(
+                        "Announcement sent successfully",
+                        notificationService.sendAnnouncement(institutionId, principal.userId(), req)
+                ));
     }
 
     @PatchMapping("/{id}/read")
@@ -92,9 +85,9 @@ public class NotificationController {
             @AuthenticationPrincipal StarPrincipal principal,
             @PathVariable UUID id
     ) {
-        Notification n = notificationRepository.findByIdAndUserId(id, principal.userId())
-                .orElseThrow(() -> new ResourceNotFoundException("NOTIFICATION_NOT_FOUND", "Notification not found"));
-        n.setReadAt(Instant.now());
-        return ResponseEntity.ok(ApiResponse.ok("Notification marked as read", notificationRepository.save(n)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Notification marked as read",
+                notificationService.markAsRead(principal.userId(), id)
+        ));
     }
 }
