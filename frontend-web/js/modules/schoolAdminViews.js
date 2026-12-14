@@ -4,6 +4,7 @@ import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { renderStudentsView } from "./studentsView.js";
+import { renderTeachersView } from "./teachersView.js";
 import { renderAttendanceView } from "./attendanceView.js";
 import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
@@ -100,59 +101,6 @@ async function renderSchoolDashboard(onNavigate) {
         `,
         bind: (root) => {
             root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
-        }
-    };
-}
-
-async function renderTeachersView() {
-    let teachers = [
-        { staffNumber: "TNT-TEA-001", firstName: "Daniel", lastName: "Kato", department: "Mathematics", qualification: "B.Sc. Mathematics", employmentStatus: "ACTIVE" }
-    ];
-    if (!authStore.isDemoMode()) {
-        try { teachers = (await apiRequest("/teachers?size=50")).data.items || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Teacher Management</h2><p>Register staff with auto-generated Staff IDs and manage subject assignments.</p></div></section>
-            <div class="grid-2-1">
-                <div class="glass-card">
-                    <div class="card-header"><h3>👨‍🏫 Teaching Staff (${teachers.length})</h3></div>
-                    <div class="card-body">
-                        <div class="table-responsive"><table class="data-table">
-                            <thead><tr><th>Staff ID</th><th>Full Name</th><th>Department</th><th>Qualification</th><th>Status</th></tr></thead>
-                            <tbody>${teachers.map(t => `<tr><td><strong>${escapeHtml(t.staffNumber)}</strong></td><td>${escapeHtml(t.firstName)} ${escapeHtml(t.lastName)}</td><td>${escapeHtml(t.department || "-")}</td><td>${escapeHtml(t.qualification || "-")}</td><td><span class="badge badge-success">${escapeHtml(t.employmentStatus)}</span></td></tr>`).join("")}</tbody>
-                        </table></div>
-                    </div>
-                </div>
-                <div class="glass-card">
-                    <div class="card-header"><h3>➕ Add New Teacher</h3></div>
-                    <div class="card-body">
-                        <form id="teacher-form">
-                            <div class="form-group"><label class="form-label">First Name <span class="req">*</span></label><input class="form-control" name="firstName" required></div>
-                            <div class="form-group"><label class="form-label">Last Name <span class="req">*</span></label><input class="form-control" name="lastName" required></div>
-                            <div class="form-group"><label class="form-label">Department</label><input class="form-control" name="department" placeholder="e.g. Mathematics"></div>
-                            <div class="form-group"><label class="form-label">Qualification</label><input class="form-control" name="qualification" placeholder="e.g. B.Sc. Education"></div>
-                            <div class="form-group"><label class="form-label">Email</label><input class="form-control" type="email" name="email"></div>
-                            <button type="submit" class="btn btn-success btn-block">✔ Save Teacher</button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        `,
-        bind: () => {
-            document.getElementById("teacher-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const payload = Object.fromEntries(new FormData(e.target).entries());
-                if (authStore.isDemoMode()) {
-                    showToast("Preview Mode: teacher form validated!", "info");
-                    return;
-                }
-                try {
-                    const res = await apiRequest("/teachers", { method: "POST", body: JSON.stringify(payload) });
-                    showModal({ type: "success", title: "Teacher Registered!", message: `Assigned Staff ID: ${res.data.staffNumber}` });
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
         }
     };
 }

@@ -6,7 +6,8 @@
 @media (max-width: 1200px) {
     .kpi-grid,
     .report-selector-grid,
-    .students-filter-grid {
+    .students-filter-grid,
+    .teachers-filter-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .grid-3 {
@@ -59,7 +60,9 @@
     .report-selector-grid,
     .students-filter-grid,
     .students-enroll-inline-grid,
-    .students-detail-grid {
+    .students-detail-grid,
+    .teachers-filter-grid,
+    .teachers-detail-grid {
         grid-template-columns: 1fr;
     }
 
@@ -73,7 +76,10 @@
     .library-tabs,
     .students-tabs,
     .students-toolbar,
-    .students-row-actions {
+    .students-row-actions,
+    .teachers-tabs,
+    .teachers-toolbar,
+    .teachers-row-actions {
         flex-direction: column;
         align-items: stretch;
     }
@@ -88,7 +94,8 @@
     }
 
     .library-tab,
-    .students-tab {
+    .students-tab,
+    .teachers-tab {
         width: 100%;
     }
 
