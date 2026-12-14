@@ -1,6 +1,8 @@
 package com.starplatform.modules.institutions.service;
 
+import com.starplatform.common.exception.BusinessValidationException;
 import com.starplatform.common.exception.ResourceNotFoundException;
+import com.starplatform.infrastructure.storage.LocalFileStorageService;
 import com.starplatform.modules.academic.entity.AcademicUnit;
 import com.starplatform.modules.academic.entity.Subject;
 import com.starplatform.modules.academic.repository.AcademicUnitRepository;
@@ -12,6 +14,7 @@ import com.starplatform.modules.institutions.dto.SchoolAdminDtos.SchoolDashboard
 import com.starplatform.modules.institutions.dto.SchoolAdminDtos.UpdateSchoolBrandingRequest;
 import com.starplatform.modules.institutions.dto.SchoolAdminDtos.UpsertSettingRequest;
 import com.starplatform.modules.institutions.entity.Institution;
+import com.starplatform.modules.institutions.entity.InstitutionPhoto;
 import com.starplatform.modules.institutions.entity.InstitutionSetting;
 import com.starplatform.modules.institutions.repository.InstitutionPhotoRepository;
 import com.starplatform.modules.institutions.repository.InstitutionRepository;
@@ -26,6 +29,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -39,6 +43,8 @@ import java.util.UUID;
 @Service
 public class SchoolAdminService {
 
+    private static final int MAX_SCHOOL_PHOTOS = 5;
+
     private final InstitutionRepository institutionRepository;
     private final InstitutionPhotoRepository photoRepository;
     private final InstitutionSettingRepository settingRepository;
@@ -46,6 +52,7 @@ public class SchoolAdminService {
     private final TeacherRepository teacherRepository;
     private final AcademicUnitRepository academicUnitRepository;
     private final SubjectRepository subjectRepository;
+    private final LocalFileStorageService fileStorageService;
     private final AuditService auditService;
 
     public SchoolAdminService(
@@ -56,6 +63,7 @@ public class SchoolAdminService {
             TeacherRepository teacherRepository,
             AcademicUnitRepository academicUnitRepository,
             SubjectRepository subjectRepository,
+            LocalFileStorageService fileStorageService,
             AuditService auditService
     ) {
         this.institutionRepository = institutionRepository;
@@ -65,6 +73,7 @@ public class SchoolAdminService {
         this.teacherRepository = teacherRepository;
         this.academicUnitRepository = academicUnitRepository;
         this.subjectRepository = subjectRepository;
+        this.fileStorageService = fileStorageService;
         this.auditService = auditService;
     }
 
@@ -138,6 +147,80 @@ public class SchoolAdminService {
         setting.setUpdatedAt(Instant.now());
         settingRepository.save(setting);
         return getSettings(institutionId);
+    }
+
+    @Transactional
+    public InstitutionSummaryDto uploadOwnLogo(UUID institutionId, MultipartFile logoFile, UUID actorUserId) {
+        Institution school = institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
+        String oldLogoKey = school.getLogoKey();
+        String newLogoKey = fileStorageService.storeImage("institutions/" + institutionId + "/logo", logoFile);
+
+        school.setLogoKey(newLogoKey);
+        Institution saved = institutionRepository.save(school);
+        fileStorageService.deleteIfExists(oldLogoKey);
+
+        auditService.record(institutionId, actorUserId, "INSTITUTION_LOGO_UPDATED", "Institution",
+                institutionId, AuditLog.AuditLevel.INFO, "Updated official school logo", null,
+                Map.of("logoKey", newLogoKey));
+        return InstitutionSummaryDto.from(saved);
+    }
+
+    @Transactional
+    public InstitutionPhotoDto uploadOwnPhoto(UUID institutionId, MultipartFile photoFile, String caption, UUID actorUserId) {
+        Institution school = institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
+        long existingCount = photoRepository.countByInstitutionId(institutionId);
+        if (existingCount >= MAX_SCHOOL_PHOTOS) {
+            throw new BusinessValidationException(
+                    "MAX_SCHOOL_PHOTOS_REACHED",
+                    "An institution can upload a maximum of " + MAX_SCHOOL_PHOTOS + " gallery photos"
+            );
+        }
+
+        String photoKey = fileStorageService.storeImage("institutions/" + institutionId + "/photos", photoFile);
+
+        InstitutionPhoto photo = new InstitutionPhoto();
+        photo.setInstitution(school);
+        photo.setPhotoKey(photoKey);
+        photo.setCaption(trimOrNull(caption));
+        photo.setDisplayOrder((int) existingCount + 1);
+        photo.setUploadedBy(actorUserId);
+
+        InstitutionPhoto saved = photoRepository.save(photo);
+        auditService.record(institutionId, actorUserId, "INSTITUTION_PHOTO_UPLOADED", "InstitutionPhoto",
+                saved.getId(), AuditLog.AuditLevel.INFO, "Uploaded school gallery photograph", null,
+                Map.of("photoKey", photoKey));
+        return InstitutionPhotoDto.from(saved);
+    }
+
+    @Transactional
+    public void deleteOwnPhoto(UUID institutionId, UUID photoId, UUID actorUserId) {
+        InstitutionPhoto photo = photoRepository.findByIdAndInstitutionId(photoId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("PHOTO_NOT_FOUND", "School photograph not found"));
+        String key = photo.getPhotoKey();
+        photoRepository.delete(photo);
+        fileStorageService.deleteIfExists(key);
+
+        auditService.record(institutionId, actorUserId, "INSTITUTION_PHOTO_DELETED", "InstitutionPhoto",
+                photoId, AuditLog.AuditLevel.WARNING, "Removed school gallery photograph", null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public String getLogoStorageKey(UUID institutionId) {
+        Institution school = institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
+        if (school.getLogoKey() == null || school.getLogoKey().isBlank()) {
+            throw new ResourceNotFoundException("LOGO_NOT_FOUND", "School logo has not been uploaded");
+        }
+        return school.getLogoKey();
+    }
+
+    @Transactional(readOnly = true)
+    public String getPhotoStorageKey(UUID institutionId, UUID photoId) {
+        InstitutionPhoto photo = photoRepository.findByIdAndInstitutionId(photoId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("PHOTO_NOT_FOUND", "School photo not found"));
+        return photo.getPhotoKey();
     }
 
     private String trimOrNull(String value) {

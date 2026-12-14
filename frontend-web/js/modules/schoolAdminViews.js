@@ -12,6 +12,7 @@ import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderReportCardsView } from "./reportCardsView.js";
 import { renderFinanceView } from "./financeView.js";
 import { renderLibraryView } from "./libraryView.js";
+import { renderSchoolSettingsView } from "./settingsView.js";
 
 /**
  * School Admin Portal Views matching the approved T & T Junior School mockups.
@@ -128,35 +129,6 @@ async function renderNotificationsView() {
                     await apiRequest("/notifications/announcements", { method: "POST", body: JSON.stringify(payload) });
                     showToast("Announcement broadcast successfully!", "success");
                     e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
-        }
-    };
-}
-
-async function renderSchoolSettingsView() {
-    const school = authStore.getUser()?.institution || {};
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>School Settings & Branding</h2><p>Customize your school motto, contact details, logo, and gallery photos.</p></div></section>
-            <div class="glass-card"><div class="card-header"><h3>⚙️ Update Own School Profile</h3></div><div class="card-body">
-                <form id="branding-form" class="form-grid">
-                    <div class="form-group full-width"><label class="form-label">School Motto</label><input class="form-control" name="motto" value="${escapeHtml(school.motto || "")}"></div>
-                    <div class="form-group"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="${escapeHtml(school.email || "")}"></div>
-                    <div class="form-group"><label class="form-label">Phone</label><input class="form-control" name="phoneNumber" value="${escapeHtml(school.phoneNumber || "")}"></div>
-                    <div class="form-group"><label class="form-label">District</label><input class="form-control" name="district" value="${escapeHtml(school.district || "")}"></div>
-                    <div class="form-group"><label class="form-label">Website</label><input class="form-control" name="website" value="${escapeHtml(school.website || "")}"></div>
-                    <div class="form-actions full-width"><button type="submit" class="btn btn-primary">💾 Save Changes</button></div>
-                </form>
-            </div></div>
-        `,
-        bind: () => {
-            document.getElementById("branding-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (authStore.isDemoMode()) { showToast("Preview Mode: Branding changes validated!", "info"); return; }
-                try {
-                    await apiRequest("/institutions/current/branding", { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) });
-                    showToast("School branding updated!", "success");
                 } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
             });
         }
