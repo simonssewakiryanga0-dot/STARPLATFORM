@@ -52,8 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -202,12 +204,15 @@ public class StudentPortalService {
                 })
                 .toList();
 
-        // Own attendance history only
+        // Own attendance history only (fetch strictly the sessions referenced by this student's records)
         List<AttendanceRecord> attendanceRecords = attendanceRecordRepository
                 .findAllByInstitutionIdAndStudentIdOrderByRecordedAtDesc(institutionId, student.getId());
-        Map<UUID, AttendanceSession> sessionMap = attendanceRecords.isEmpty()
+        Set<UUID> studentSessionIds = attendanceRecords.stream()
+                .map(AttendanceRecord::getAttendanceSessionId)
+                .collect(Collectors.toSet());
+        Map<UUID, AttendanceSession> sessionMap = studentSessionIds.isEmpty()
                 ? Map.of()
-                : attendanceSessionRepository.findAllByInstitutionIdOrderBySessionDateDescCreatedAtDesc(institutionId)
+                : attendanceSessionRepository.findAllByInstitutionIdAndIdIn(institutionId, studentSessionIds)
                         .stream().collect(Collectors.toMap(AttendanceSession::getId, Function.identity()));
 
         long totalSessions = attendanceRecords.size();
@@ -233,6 +238,8 @@ public class StudentPortalService {
                             r.getRecordedAt()
                     );
                 })
+                .sorted(Comparator.comparing(StudentAttendanceRecordItemDto::sessionDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(StudentAttendanceRecordItemDto::recordedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
 
         StudentAttendanceOverviewDto attendanceOverview = new StudentAttendanceOverviewDto(

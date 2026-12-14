@@ -259,11 +259,15 @@ public class TeacherPortalService {
                         .map(AssessmentResultDto::from)
                         .toList();
 
-        // Attendance sessions strictly for teacher's assigned classes
+        // Attendance sessions strictly for teacher's assigned classes (and matching assigned subject when subject-scoped)
         List<AttendanceSession> sessions = assignedUnitIds.isEmpty()
                 ? List.of()
                 : sessionRepository.findAllByInstitutionIdAndAcademicUnitIdInOrderBySessionDateDescCreatedAtDesc(
-                        institutionId, assignedUnitIds);
+                        institutionId, assignedUnitIds)
+                        .stream()
+                        .filter(s -> s.getSubjectId() == null
+                                || assignedUnitSubjectPairs.contains(pairKey(s.getAcademicUnitId(), s.getSubjectId())))
+                        .toList();
         List<UUID> sessionIds = sessions.stream().map(AttendanceSession::getId).toList();
         Map<UUID, List<AttendanceRecord>> recordsBySession = sessionIds.isEmpty()
                 ? Map.of()
@@ -463,9 +467,10 @@ public class TeacherPortalService {
         AttendanceSession session = sessionRepository.findByIdAndInstitutionId(sessionId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("ATTENDANCE_SESSION_NOT_FOUND", "Attendance session not found"));
         boolean allowed = getActiveAssignments(institutionId, teacherId).stream()
-                .anyMatch(a -> a.getAcademicUnitId().equals(session.getAcademicUnitId()));
+                .anyMatch(a -> a.getAcademicUnitId().equals(session.getAcademicUnitId())
+                        && (session.getSubjectId() == null || a.getSubjectId().equals(session.getSubjectId())));
         if (!allowed) {
-            throw new ForbiddenException("You do not have access to attendance sessions outside your assigned classes.");
+            throw new ForbiddenException("You do not have access to attendance sessions outside your assigned classes and subjects.");
         }
         return session;
     }

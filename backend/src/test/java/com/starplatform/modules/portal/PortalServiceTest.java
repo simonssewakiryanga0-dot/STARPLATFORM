@@ -225,6 +225,28 @@ class PortalServiceTest {
     }
 
     @Test
+    void teacherCannotAccessAnotherTeachersSubjectSessionInSameClass() throws Exception {
+        Teacher teacher = buildTeacher(teacherId, institutionId, teacherUserId);
+        TeachingAssignment assignment = buildAssignment(institutionId, teacherId, assignedUnitId, assignedSubjectId);
+
+        UUID otherSubjectSessionId = UUID.randomUUID();
+        AttendanceSession otherSubjectSession = new AttendanceSession();
+        setId(otherSubjectSession, otherSubjectSessionId);
+        otherSubjectSession.setInstitutionId(institutionId);
+        otherSubjectSession.setAcademicUnitId(assignedUnitId);
+        otherSubjectSession.setSubjectId(unassignedSubjectId);
+
+        when(teacherRepository.findByUserIdAndInstitutionId(teacherUserId, institutionId)).thenReturn(Optional.of(teacher));
+        when(sessionRepository.findByIdAndInstitutionId(otherSubjectSessionId, institutionId))
+                .thenReturn(Optional.of(otherSubjectSession));
+        when(assignmentRepository.findAllByInstitutionIdAndTeacherIdOrderByCreatedAtDesc(institutionId, teacherId))
+                .thenReturn(List.of(assignment));
+
+        assertThrows(ForbiddenException.class,
+                () -> teacherPortalService.getAttendanceSessionSummary(teacherPrincipal, otherSubjectSessionId));
+    }
+
+    @Test
     void unlinkedTeacherUserReceivesNotFoundWithoutDataLeak() {
         when(teacherRepository.findByUserIdAndInstitutionId(teacherUserId, institutionId)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> teacherPortalService.getOverview(teacherPrincipal));

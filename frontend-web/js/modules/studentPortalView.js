@@ -560,8 +560,10 @@ function initStudentPortalController(root, initialTab) {
 
         const origText = triggerBtn ? triggerBtn.textContent : "";
         state.isBusy = true;
+        downloadReportBtn.disabled = true;
+        openReportBtn.disabled = true;
+        quickPdfBtn.disabled = true;
         if (triggerBtn) {
-            triggerBtn.disabled = true;
             triggerBtn.textContent = "⏳ Generating PDF...";
         }
         showBanner("info", "Generating your official PDF Report Card...");
@@ -593,9 +595,12 @@ function initStudentPortalController(root, initialTab) {
             showToast(err.message, "error");
         } finally {
             state.isBusy = false;
+            const hasEnrollment = (state.overview?.enrollments || []).length > 0;
+            downloadReportBtn.disabled = !hasEnrollment;
+            openReportBtn.disabled = !hasEnrollment;
+            quickPdfBtn.disabled = !hasEnrollment;
             if (triggerBtn) {
                 triggerBtn.textContent = origText;
-                triggerBtn.disabled = false;
             }
         }
     }
@@ -955,9 +960,13 @@ function initStudentPortalController(root, initialTab) {
     async function loadOverview() {
         state.isBusy = true;
         refreshBtn.disabled = true;
+        downloadReportBtn.disabled = true;
+        openReportBtn.disabled = true;
+        quickPdfBtn.disabled = true;
         try {
             const res = await apiRequest("/portal/student/me");
             state.overview = res?.data || null;
+            state.isBusy = false;
             renderHeaderAndKpis();
             renderOverviewTab();
             populateResultsSelectors();
@@ -966,6 +975,7 @@ function initStudentPortalController(root, initialTab) {
             renderLibraryTab();
             renderProfileTab();
         } catch (err) {
+            state.isBusy = false;
             showBanner("error", err.message || "Unable to load Student Portal data.");
             overviewEnrollment.innerHTML = `<div class="empty-state">${escapeHtml(err.message || "Unable to load student profile.")}</div>`;
             overviewResults.innerHTML = `<div class="empty-state">Results unavailable.</div>`;

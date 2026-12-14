@@ -13,7 +13,9 @@ const ATTENDANCE_STATUSES = [
 const SESSION_TYPES = [
     { value: "CLASS", label: "Class Register" },
     { value: "SUBJECT", label: "Subject Lesson" },
-    { value: "EXAM", label: "Examination" }
+    { value: "PRACTICAL", label: "Practical Session" },
+    { value: "MORNING", label: "Morning Roll Call" },
+    { value: "AFTERNOON", label: "Afternoon Roll Call" }
 ];
 
 function todayIsoDate() {
@@ -871,7 +873,7 @@ function initTeacherPortalController(root, initialTab) {
                                 return `
                                     <tr>
                                         <td><strong>${escapeHtml(st?.admissionNumber || "-")}</strong></td>
-                                        <td>${escapeHtml(st ? `${st.firstName} ${st.lastName}` : r.studentId)}</td>
+                                        <td>${escapeHtml(st ? `${st.firstName} ${st.lastName}` : "Former / Unenrolled Student")}</td>
                                         <td>${attendanceStatusBadge(r.status)}</td>
                                         <td>${escapeHtml(r.remarks || "-")}</td>
                                         <td>${escapeHtml(formatDateTime(r.recordedAt))}</td>
@@ -1010,8 +1012,12 @@ function initTeacherPortalController(root, initialTab) {
         );
 
         const maxMarks = Number(component.maximumMarks || 100);
-        marksMeta.textContent = `${students.length} student(s) • Max Marks: ${maxMarks} • Weight: ${component.weightingPercentage}%`;
-        marksSaveBtn.disabled = students.length === 0 || state.isBusy;
+        const editableCount = students.filter((s) => {
+            const ex = existingMap.get(s.enrollmentId);
+            return !(ex && ex.status === "APPROVED");
+        }).length;
+        marksMeta.textContent = `${students.length} student(s) (${editableCount} editable) • Max Marks: ${maxMarks} • Weight: ${component.weightingPercentage}%`;
+        marksSaveBtn.disabled = students.length === 0 || editableCount === 0 || state.isBusy;
 
         if (students.length === 0) {
             marksTableContainer.innerHTML = `<div class="empty-state">No actively enrolled students in ${escapeHtml(formatUnitLabel(assign))}.</div>`;
@@ -1274,11 +1280,14 @@ function initTeacherPortalController(root, initialTab) {
     async function loadOverview() {
         state.isBusy = true;
         refreshBtn.disabled = true;
+        attSaveBtn.disabled = true;
+        marksSaveBtn.disabled = true;
         attStatusBadge.textContent = "Loading...";
         marksStatusBadge.textContent = "Loading...";
         try {
             const res = await apiRequest("/portal/teacher/me");
             state.overview = res?.data || null;
+            state.isBusy = false;
             renderKpisAndHeader();
             renderAssignmentsAndRoster();
             populateAttendanceSelectors();
@@ -1287,6 +1296,7 @@ function initTeacherPortalController(root, initialTab) {
             attStatusBadge.textContent = "Ready";
             marksStatusBadge.textContent = "Ready";
         } catch (err) {
+            state.isBusy = false;
             attStatusBadge.textContent = "Unavailable";
             marksStatusBadge.textContent = "Unavailable";
             assignBadge.textContent = "Unavailable";

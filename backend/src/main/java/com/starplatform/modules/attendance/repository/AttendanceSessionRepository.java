@@ -14,5 +14,6 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
     List<AttendanceSession> findAllByInstitutionIdAndSessionDateOrderByCreatedAtDesc(UUID institutionId, LocalDate sessionDate);
     List<AttendanceSession> findAllByInstitutionIdAndAcademicUnitIdInOrderBySessionDateDescCreatedAtDesc(
             UUID institutionId, Collection<UUID> academicUnitIds);
+    List<AttendanceSession> findAllByInstitutionIdAndIdIn(UUID institutionId, Collection<UUID> ids);
     Optional<AttendanceSession> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }
