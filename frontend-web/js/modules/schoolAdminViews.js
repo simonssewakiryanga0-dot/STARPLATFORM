@@ -1,6 +1,5 @@
 import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
-import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { renderStudentsView } from "./studentsView.js";
@@ -38,16 +37,12 @@ async function renderSchoolDashboard(onNavigate) {
     const school = authStore.getUser()?.institution || { name: "Registered School", motto: "Learn • Grow • Excel", district: "Kampala", countryCode: "UG" };
     let data = {
         school,
-        totalStudents: 1245,
-        activeStudents: 1220,
-        totalTeachers: 86,
-        activeTeachers: 86,
-        totalClasses: 32,
-        totalSubjects: 24,
-        recentStudents: [
-            { admissionNumber: "STU-2026-001", firstName: "Grace", lastName: "Nankinga", status: "ACTIVE" },
-            { admissionNumber: "STU-2026-002", firstName: "Daniel", lastName: "Kato", status: "ACTIVE" }
-        ]
+        totalStudents: 0,
+        activeStudents: 0,
+        totalTeachers: 0,
+        activeTeachers: 0,
+        totalClasses: 0,
+        totalSubjects: 0
     };
 
     if (!authStore.isDemoMode()) {
