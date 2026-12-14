@@ -98,8 +98,20 @@
     .library-tab,
     .students-tab,
     .teachers-tab,
-    .academics-tab {
+    .academics-tab,
+    .portal-tab {
         width: 100%;
+    }
+
+    .portal-selector-grid,
+    .portal-quick-grid,
+    .portal-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .portal-inline-filter {
+        width: 100%;
+        min-width: 0;
     }
 
     .quick-actions-grid {

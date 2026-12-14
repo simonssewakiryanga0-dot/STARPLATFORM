@@ -1,0 +1,999 @@
+import { apiRequest } from "../core/apiClient.js";
+import { authStore } from "../core/authStore.js";
+import { escapeHtml } from "../components/modal.js";
+import { showToast } from "../components/toast.js";
+
+const PAYMENT_METHOD_LABELS = {
+    CASH: "Cash",
+    MOBILE_MONEY: "Mobile Money",
+    BANK_TRANSFER: "Bank Transfer",
+    ONLINE: "Online"
+};
+
+function formatUgx(amount, currency = "UGX") {
+    const n = Number(amount || 0);
+    return `${currency || "UGX"} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+function formatDateTime(iso) {
+    if (!iso) return "-";
+    try {
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return iso;
+        return dt.toLocaleString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    } catch {
+        return iso;
+    }
+}
+
+function attendanceBadge(status) {
+    switch (status) {
+        case "PRESENT":
+            return `<span class="badge badge-success">Present</span>`;
+        case "LATE":
+            return `<span class="badge badge-warning">Late</span>`;
+        case "EXCUSED":
+            return `<span class="badge badge-info">Excused</span>`;
+        default:
+            return `<span class="badge badge-danger">Absent</span>`;
+    }
+}
+
+function resultStatusBadge(status) {
+    switch (status) {
+        case "PUBLISHED":
+            return `<span class="badge badge-success">Published</span>`;
+        case "APPROVED":
+            return `<span class="badge badge-info">Approved</span>`;
+        default:
+            return `<span class="badge badge-warning">Calculated</span>`;
+    }
+}
+
+function invoiceBadge(inv) {
+    const overdueTag = inv.overdue ? ` <span class="badge badge-danger">Past Due</span>` : "";
+    switch (inv.status) {
+        case "PAID":
+            return `<span class="badge badge-success">Paid</span>`;
+        case "PARTIAL":
+            return `<span class="badge badge-warning">Partially Paid</span>${overdueTag}`;
+        case "CANCELLED":
+            return `<span class="badge badge-danger">Cancelled</span>`;
+        default:
+            return `<span class="badge badge-danger">Unpaid</span>${overdueTag}`;
+    }
+}
+
+function loanStatusBadge(loan) {
+    if (loan.status === "RETURNED") {
+        return `<span class="badge badge-success">Returned</span>`;
+    }
+    if (loan.status === "LOST") {
+        return `<span class="badge badge-danger">Lost</span>`;
+    }
+    if (loan.overdue) {
+        return `<span class="badge badge-danger">Overdue (${loan.overdueDays}d)</span>`;
+    }
+    return `<span class="badge badge-warning">Issued</span>`;
+}
+
+/**
+ * Live Student Portal Module.
+ * Scoped strictly to the signed-in student's JWT-derived identity:
+ *  - GET /api/v1/portal/student/me
+ *  - GET /api/v1/portal/student/me/report-card/pdf?enrollmentId=&academicPeriodId=
+ *  - GET /api/v1/portal/student/me/finance/payments/{paymentId}/receipt/pdf
+ */
+export async function renderStudentPortal(initialTab = "overview") {
+    const user = authStore.getUser();
+    const school = user?.institution || { name: "Your School", district: "", countryCode: "UG" };
+    const safeTab = ["overview", "results", "attendance", "finance", "library", "profile"].includes(initialTab)
+        ? initialTab
+        : "overview";
+
+    if (authStore.isDemoMode() || !authStore.getAccessToken()) {
+        return {
+            html: `
+                <section class="hero-banner">
+                    <div>
+                        <h2>Student Learning Portal — ${escapeHtml(user?.firstName || "")} ${escapeHtml(user?.lastName || "")}</h2>
+                        <p class="hero-motto">"Your Learning Journey, Our Priority"</p>
+                    </div>
+                </section>
+                <div class="glass-card">
+                    <div class="card-header"><h3>Live Backend Login Required</h3></div>
+                    <div class="card-body">
+                        <div class="portal-alert warning" role="alert">
+                            Sign in with a live Student account connected to the Spring Boot backend to view your own results, report cards, attendance, fee balance, and library loans.
+                        </div>
+                    </div>
+                </div>
+            `
+        };
+    }
+
+    return {
+        html: `
+            <section class="hero-banner">
+                <div>
+                    <h2 id="sp-hero-title">Student Portal — ${escapeHtml(user?.firstName || "")} ${escapeHtml(user?.lastName || "")}</h2>
+                    <p id="sp-hero-sub">${escapeHtml(school.name)} &bull; Personal academic, attendance, finance &amp; library records.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="sp-refresh-btn">🔄 Refresh</button>
+            </section>
+
+            <section class="kpi-grid" aria-live="polite">
+                <div class="kpi-card blue"><div class="kpi-icon">📊</div><div><div class="kpi-value" id="sp-kpi-average">0.0%</div><div class="kpi-label" id="sp-kpi-subjects">Average (0 Subjects)</div></div></div>
+                <div class="kpi-card green"><div class="kpi-icon">📅</div><div><div class="kpi-value" id="sp-kpi-attendance">0.0%</div><div class="kpi-label" id="sp-kpi-att-sub">Attendance (0 Sessions)</div></div></div>
+                <div class="kpi-card red"><div class="kpi-icon">💰</div><div><div class="kpi-value" id="sp-kpi-balance">UGX 0</div><div class="kpi-label">Fee Balance Due</div></div></div>
+                <div class="kpi-card purple"><div class="kpi-icon">📖</div><div><div class="kpi-value" id="sp-kpi-loans">0</div><div class="kpi-label" id="sp-kpi-overdue-sub">Active Library Loans</div></div></div>
+            </section>
+
+            <div id="sp-banner-area"></div>
+
+            <div class="portal-tabs" role="tablist" aria-label="Student Portal Sections">
+                <button type="button" class="portal-tab ${safeTab === "overview" ? "active" : ""}" data-sp-tab="overview" role="tab" aria-selected="${safeTab === "overview"}">🏠 Overview</button>
+                <button type="button" class="portal-tab ${safeTab === "results" ? "active" : ""}" data-sp-tab="results" role="tab" aria-selected="${safeTab === "results"}">📊 Results &amp; Report Card</button>
+                <button type="button" class="portal-tab ${safeTab === "attendance" ? "active" : ""}" data-sp-tab="attendance" role="tab" aria-selected="${safeTab === "attendance"}">📅 Attendance History</button>
+                <button type="button" class="portal-tab ${safeTab === "finance" ? "active" : ""}" data-sp-tab="finance" role="tab" aria-selected="${safeTab === "finance"}">💰 Fees &amp; Receipts</button>
+                <button type="button" class="portal-tab ${safeTab === "library" ? "active" : ""}" data-sp-tab="library" role="tab" aria-selected="${safeTab === "library"}">📖 Library &amp; Loans</button>
+                <button type="button" class="portal-tab ${safeTab === "profile" ? "active" : ""}" data-sp-tab="profile" role="tab" aria-selected="${safeTab === "profile"}">👤 My Profile</button>
+            </div>
+
+            <!-- TAB 1: OVERVIEW -->
+            <div class="portal-panel" data-sp-panel="overview" ${safeTab === "overview" ? "" : "hidden"}>
+                <div class="grid-2">
+                    <div class="glass-card">
+                        <div class="card-header"><h3>🎓 Current Academic Standing</h3></div>
+                        <div class="card-body" id="sp-overview-enrollment">
+                            <div class="empty-state">Loading enrollment...</div>
+                        </div>
+                    </div>
+                    <div class="glass-card">
+                        <div class="card-header"><h3>⚡ Quick Actions</h3></div>
+                        <div class="card-body">
+                            <div class="portal-quick-grid">
+                                <button type="button" class="btn btn-primary" id="sp-quick-pdf">📄 Download Report Card PDF</button>
+                                <button type="button" class="btn btn-ghost" data-sp-jump="results">📊 View My Results</button>
+                                <button type="button" class="btn btn-ghost" data-sp-jump="finance">💰 View Invoices &amp; Receipts</button>
+                                <button type="button" class="btn btn-ghost" data-sp-jump="library">📖 Check Library Loans</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>📌 Recent Results Summary</h3>
+                        <button type="button" class="btn btn-ghost btn-sm" data-sp-jump="results">See All Results →</button>
+                    </div>
+                    <div class="card-body" id="sp-overview-results">
+                        <div class="empty-state">Loading results...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: RESULTS & REPORT CARD -->
+            <div class="portal-panel" data-sp-panel="results" ${safeTab === "results" ? "" : "hidden"}>
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>📄 Official PDF Report Card</h3>
+                        <span class="badge badge-info" id="sp-results-badge">0 results</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="portal-selector-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="sp-res-enrollment">Enrollment / Class</label>
+                                <select class="form-control" id="sp-res-enrollment">
+                                    <option value="">All Enrollments</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="sp-res-period">Academic Period</label>
+                                <select class="form-control" id="sp-res-period">
+                                    <option value="">All Periods</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="portal-toolbar">
+                            <div class="portal-toolbar-actions">
+                                <button type="button" class="btn btn-primary" id="sp-download-report-btn">📄 Download PDF Report Card</button>
+                                <button type="button" class="btn btn-ghost" id="sp-open-report-btn">👁️ Open PDF in New Tab</button>
+                            </div>
+                            <span class="portal-muted" id="sp-results-meta">Showing your own calculated results only.</span>
+                        </div>
+
+                        <div id="sp-results-container">
+                            <div class="empty-state">Loading your results...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: ATTENDANCE HISTORY -->
+            <div class="portal-panel" data-sp-panel="attendance" ${safeTab === "attendance" ? "" : "hidden"}>
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>📅 My Attendance Summary &amp; History</h3>
+                        <div class="portal-inline-filter">
+                            <select class="form-control" id="sp-att-filter" aria-label="Filter attendance by status">
+                                <option value="">All Statuses</option>
+                                <option value="PRESENT">Present</option>
+                                <option value="ABSENT">Absent</option>
+                                <option value="LATE">Late</option>
+                                <option value="EXCUSED">Excused</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="portal-mini-stats" id="sp-att-stats"></div>
+                        <div id="sp-att-container">
+                            <div class="empty-state">Loading your attendance history...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: FEES, INVOICES & RECEIPTS -->
+            <div class="portal-panel" data-sp-panel="finance" ${safeTab === "finance" ? "" : "hidden"}>
+                <div class="portal-mini-stats" id="sp-fin-stats" style="margin-bottom:var(--space-4);"></div>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>🧾 My Fee Invoices</h3>
+                        <span class="badge badge-info" id="sp-inv-badge">0 invoices</span>
+                    </div>
+                    <div class="card-body" id="sp-invoices-container">
+                        <div class="empty-state">Loading your fee invoices...</div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>💳 My Payment History &amp; PDF Receipts</h3>
+                        <span class="badge badge-info" id="sp-pay-badge">0 payments</span>
+                    </div>
+                    <div class="card-body" id="sp-payments-container">
+                        <div class="empty-state">Loading your payment receipts...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 5: LIBRARY LOANS & CATALOG -->
+            <div class="portal-panel" data-sp-panel="library" ${safeTab === "library" ? "" : "hidden"}>
+                <div class="portal-mini-stats" id="sp-lib-stats" style="margin-bottom:var(--space-4);"></div>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>📚 My Borrowed Books &amp; Overdue Status</h3>
+                        <span class="badge badge-info" id="sp-loans-badge">0 loans</span>
+                    </div>
+                    <div class="card-body" id="sp-loans-container">
+                        <div class="empty-state">Loading your library loans...</div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>🔍 School Library Catalog</h3>
+                        <div class="portal-inline-filter">
+                            <input type="search" class="form-control" id="sp-lib-search" placeholder="Search books or digital materials...">
+                        </div>
+                    </div>
+                    <div class="card-body" id="sp-catalog-container">
+                        <div class="empty-state">Loading school library catalog...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 6: MY PROFILE -->
+            <div class="portal-panel" data-sp-panel="profile" ${safeTab === "profile" ? "" : "hidden"}>
+                <div class="grid-2" id="sp-profile-container">
+                    <div class="glass-card"><div class="card-header"><h3>👤 My Student Profile</h3></div><div class="card-body"><div class="empty-state">Loading profile...</div></div></div>
+                </div>
+            </div>
+        `,
+        bind: (root) => {
+            initStudentPortalController(root, safeTab);
+        }
+    };
+}
+
+function initStudentPortalController(root, initialTab) {
+    const state = {
+        activeTab: initialTab,
+        overview: null,
+        isBusy: false
+    };
+
+    const bannerArea = root.querySelector("#sp-banner-area");
+    const refreshBtn = root.querySelector("#sp-refresh-btn");
+    const tabs = Array.from(root.querySelectorAll("[data-sp-tab]"));
+    const panels = Array.from(root.querySelectorAll("[data-sp-panel]"));
+
+    const kpiAverage = root.querySelector("#sp-kpi-average");
+    const kpiSubjects = root.querySelector("#sp-kpi-subjects");
+    const kpiAttendance = root.querySelector("#sp-kpi-attendance");
+    const kpiAttSub = root.querySelector("#sp-kpi-att-sub");
+    const kpiBalance = root.querySelector("#sp-kpi-balance");
+    const kpiLoans = root.querySelector("#sp-kpi-loans");
+    const kpiOverdueSub = root.querySelector("#sp-kpi-overdue-sub");
+
+    const overviewEnrollment = root.querySelector("#sp-overview-enrollment");
+    const overviewResults = root.querySelector("#sp-overview-results");
+    const quickPdfBtn = root.querySelector("#sp-quick-pdf");
+
+    const resEnrollmentSelect = root.querySelector("#sp-res-enrollment");
+    const resPeriodSelect = root.querySelector("#sp-res-period");
+    const downloadReportBtn = root.querySelector("#sp-download-report-btn");
+    const openReportBtn = root.querySelector("#sp-open-report-btn");
+    const resultsBadge = root.querySelector("#sp-results-badge");
+    const resultsMeta = root.querySelector("#sp-results-meta");
+    const resultsContainer = root.querySelector("#sp-results-container");
+
+    const attFilter = root.querySelector("#sp-att-filter");
+    const attStats = root.querySelector("#sp-att-stats");
+    const attContainer = root.querySelector("#sp-att-container");
+
+    const finStats = root.querySelector("#sp-fin-stats");
+    const invBadge = root.querySelector("#sp-inv-badge");
+    const invoicesContainer = root.querySelector("#sp-invoices-container");
+    const payBadge = root.querySelector("#sp-pay-badge");
+    const paymentsContainer = root.querySelector("#sp-payments-container");
+
+    const libStats = root.querySelector("#sp-lib-stats");
+    const loansBadge = root.querySelector("#sp-loans-badge");
+    const loansContainer = root.querySelector("#sp-loans-container");
+    const libSearch = root.querySelector("#sp-lib-search");
+    const catalogContainer = root.querySelector("#sp-catalog-container");
+
+    const profileContainer = root.querySelector("#sp-profile-container");
+
+    function showBanner(type, message) {
+        if (!message) {
+            bannerArea.innerHTML = "";
+            return;
+        }
+        bannerArea.innerHTML = `<div class="portal-alert ${escapeHtml(type)}" role="alert">${escapeHtml(message)}</div>`;
+    }
+
+    function switchTab(tabName) {
+        state.activeTab = tabName;
+        tabs.forEach((btn) => {
+            const active = btn.dataset.spTab === tabName;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-selected", String(active));
+        });
+        panels.forEach((panel) => {
+            panel.hidden = panel.dataset.spPanel !== tabName;
+        });
+    }
+
+    function renderHeaderAndKpis() {
+        const d = state.overview;
+        if (!d) return;
+        const st = d.student;
+        const school = authStore.getUser()?.institution?.name || "Your School";
+        const activeEnroll = (d.enrollments || []).find((e) => e.enrollmentStatus === "ACTIVE") || (d.enrollments || [])[0];
+
+        const heroTitle = root.querySelector("#sp-hero-title");
+        const heroSub = root.querySelector("#sp-hero-sub");
+        if (heroTitle && st) {
+            heroTitle.textContent = `Student Portal — ${st.firstName} ${st.lastName}`;
+        }
+        if (heroSub && st) {
+            const classLabel = activeEnroll ? `${activeEnroll.unitCode} (${activeEnroll.unitName})` : "Enrolled Student";
+            heroSub.textContent = `${school} • Admission No: ${st.admissionNumber} • ${classLabel}`;
+        }
+
+        const results = d.results || [];
+        const avg = results.length > 0
+            ? results.reduce((sum, r) => sum + Number(r.totalScore || 0), 0) / results.length
+            : 0;
+        kpiAverage.textContent = `${avg.toFixed(1)}%`;
+        kpiSubjects.textContent = `Average (${results.length} Subject${results.length === 1 ? "" : "s"})`;
+
+        const att = d.attendance || { totalSessions: 0, attendancePercentage: 0 };
+        kpiAttendance.textContent = `${Number(att.attendancePercentage || 0).toFixed(1)}%`;
+        kpiAttSub.textContent = `Attendance (${att.totalSessions} Session${att.totalSessions === 1 ? "" : "s"})`;
+
+        const fin = d.finance || { totalBalance: 0, currencyCode: "UGX" };
+        kpiBalance.textContent = formatUgx(fin.totalBalance, fin.currencyCode);
+
+        const lib = d.library || { activeLoansCount: 0, overdueLoansCount: 0 };
+        kpiLoans.textContent = String(lib.activeLoansCount || 0);
+        kpiOverdueSub.textContent = lib.overdueLoansCount > 0
+            ? `${lib.overdueLoansCount} Overdue Loan${lib.overdueLoansCount === 1 ? "" : "s"}`
+            : "Active Library Loans";
+    }
+
+    function renderOverviewTab() {
+        const d = state.overview;
+        const enrollments = d?.enrollments || [];
+        const active = enrollments.find((e) => e.enrollmentStatus === "ACTIVE") || enrollments[0];
+        const st = d?.student;
+
+        if (!active) {
+            overviewEnrollment.innerHTML = `<div class="empty-state">No active class enrollment recorded yet.</div>`;
+        } else {
+            const stream = active.streamName ? ` (${active.streamName})` : "";
+            overviewEnrollment.innerHTML = `
+                <div class="portal-detail-grid">
+                    <div><strong>Admission Number:</strong> ${escapeHtml(st?.admissionNumber || "-")}</div>
+                    <div><strong>Status:</strong> <span class="badge badge-success">${escapeHtml(active.enrollmentStatus)}</span></div>
+                    <div><strong>Current Class:</strong> ${escapeHtml(active.unitCode)} — ${escapeHtml(active.unitName)}${escapeHtml(stream)}</div>
+                    <div><strong>Academic Year:</strong> ${escapeHtml(active.yearName || "-")}</div>
+                    <div><strong>Roll Number:</strong> ${escapeHtml(active.rollNumber || "-")}</div>
+                    <div><strong>Enrolled On:</strong> ${escapeHtml(active.enrollmentDate || "-")}</div>
+                </div>
+            `;
+        }
+
+        const recent = (d?.results || []).slice(0, 5);
+        if (recent.length === 0) {
+            overviewResults.innerHTML = `<div class="empty-state">No calculated subject results available yet.</div>`;
+        } else {
+            overviewResults.innerHTML = `
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Period</th>
+                                <th>Total Score</th>
+                                <th>Grade</th>
+                                <th>Outcome</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${recent.map((r) => `
+                                <tr>
+                                    <td><strong>${escapeHtml(r.subjectCode)} — ${escapeHtml(r.subjectName)}</strong></td>
+                                    <td>${escapeHtml(r.periodName)}</td>
+                                    <td><strong>${Number(r.totalScore || 0).toFixed(1)}%</strong></td>
+                                    <td><span class="badge badge-info">${escapeHtml(r.gradeLabel || "-")}</span></td>
+                                    <td><span class="badge ${r.passStatus === "PASSED" ? "badge-success" : "badge-danger"}">${r.passStatus === "PASSED" ? "Passed" : "Needs Improvement"}</span></td>
+                                    <td>${resultStatusBadge(r.status)}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+    }
+
+    function populateResultsSelectors() {
+        const d = state.overview;
+        const enrollments = d?.enrollments || [];
+        const periods = d?.academicPeriods || [];
+
+        const prevEnroll = resEnrollmentSelect.value;
+        resEnrollmentSelect.innerHTML = `<option value="">Latest / All Enrollments</option>` +
+            enrollments.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.yearName)} — ${escapeHtml(e.unitCode)} ${escapeHtml(e.unitName)} (${escapeHtml(e.enrollmentStatus)})</option>`).join("");
+        if (prevEnroll && enrollments.some((e) => e.id === prevEnroll)) {
+            resEnrollmentSelect.value = prevEnroll;
+        }
+
+        const prevPeriod = resPeriodSelect.value;
+        resPeriodSelect.innerHTML = `<option value="">All Academic Periods</option>` +
+            periods.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.periodName)} (${escapeHtml(p.status)})</option>`).join("");
+        if (prevPeriod && periods.some((p) => p.id === prevPeriod)) {
+            resPeriodSelect.value = prevPeriod;
+        }
+
+        renderResultsTable();
+    }
+
+    function renderResultsTable() {
+        const all = state.overview?.results || [];
+        const eid = resEnrollmentSelect.value;
+        const pid = resPeriodSelect.value;
+        const filtered = all.filter((r) => (!eid || r.enrollmentId === eid) && (!pid || r.academicPeriodId === pid));
+
+        resultsBadge.textContent = `${filtered.length} subject${filtered.length === 1 ? "" : "s"}`;
+        const hasEnrollment = (state.overview?.enrollments || []).length > 0;
+        downloadReportBtn.disabled = !hasEnrollment || state.isBusy;
+        openReportBtn.disabled = !hasEnrollment || state.isBusy;
+        quickPdfBtn.disabled = !hasEnrollment || state.isBusy;
+
+        if (filtered.length === 0) {
+            resultsMeta.textContent = "No calculated results found for the selected filter.";
+            resultsContainer.innerHTML = `<div class="empty-state">No calculated subject results available for this selection yet.</div>`;
+            return;
+        }
+
+        const avg = filtered.reduce((sum, r) => sum + Number(r.totalScore || 0), 0) / filtered.length;
+        resultsMeta.textContent = `Showing ${filtered.length} subject result(s) • Average: ${avg.toFixed(1)}%`;
+
+        resultsContainer.innerHTML = `
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Period</th>
+                            <th>Class</th>
+                            <th>Total Score</th>
+                            <th>Grade</th>
+                            <th>Points</th>
+                            <th>Outcome</th>
+                            <th>Remarks</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${filtered.map((r) => `
+                            <tr>
+                                <td><strong>${escapeHtml(r.subjectCode)} — ${escapeHtml(r.subjectName)}</strong></td>
+                                <td>${escapeHtml(r.periodName)}</td>
+                                <td>${escapeHtml(r.className)}</td>
+                                <td><strong>${Number(r.totalScore || 0).toFixed(1)}%</strong></td>
+                                <td><span class="badge badge-info">${escapeHtml(r.gradeLabel || "-")}</span></td>
+                                <td>${r.gradePoints != null ? escapeHtml(String(r.gradePoints)) : "-"}</td>
+                                <td><span class="badge ${r.passStatus === "PASSED" ? "badge-success" : "badge-danger"}">${r.passStatus === "PASSED" ? "Passed" : "Needs Improvement"}</span></td>
+                                <td>${escapeHtml(r.remarks || "-")}</td>
+                                <td>${resultStatusBadge(r.status)}</td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    async function downloadOwnReportCardPdf(openInNewTab, triggerBtn) {
+        const eid = resEnrollmentSelect.value;
+        const pid = resPeriodSelect.value;
+        const params = new URLSearchParams();
+        if (eid) params.set("enrollmentId", eid);
+        if (pid) params.set("academicPeriodId", pid);
+        const query = params.toString() ? `?${params.toString()}` : "";
+
+        const origText = triggerBtn ? triggerBtn.textContent : "";
+        state.isBusy = true;
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = "⏳ Generating PDF...";
+        }
+        showBanner("info", "Generating your official PDF Report Card...");
+
+        try {
+            const blob = await apiRequest(`/portal/student/me/report-card/pdf${query}`, {
+                headers: { Accept: "application/pdf, application/json" }
+            });
+            if (!(blob instanceof Blob) || blob.size === 0) {
+                throw new Error("Server returned an empty PDF document.");
+            }
+            const url = URL.createObjectURL(blob);
+            const admissionNo = state.overview?.student?.admissionNumber || "student";
+            if (openInNewTab) {
+                window.open(url, "_blank", "noopener");
+            } else {
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `report-card-${admissionNo}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            }
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            showBanner("success", "Official PDF Report Card ready!");
+            showToast("Report Card PDF downloaded!", "success");
+        } catch (err) {
+            showBanner("error", `Failed to download PDF report card: ${err.message}`);
+            showToast(err.message, "error");
+        } finally {
+            state.isBusy = false;
+            if (triggerBtn) {
+                triggerBtn.textContent = origText;
+                triggerBtn.disabled = false;
+            }
+        }
+    }
+
+    function renderAttendanceTab() {
+        const att = state.overview?.attendance;
+        if (!att) {
+            attStats.innerHTML = "";
+            attContainer.innerHTML = `<div class="empty-state">Attendance history unavailable.</div>`;
+            return;
+        }
+
+        attStats.innerHTML = `
+            <div class="portal-stat-pill"><span>Total Sessions</span><strong>${att.totalSessions}</strong></div>
+            <div class="portal-stat-pill"><span>Present</span><strong style="color:#1b5e20;">${att.presentCount}</strong></div>
+            <div class="portal-stat-pill"><span>Absent</span><strong style="color:#b71c1c;">${att.absentCount}</strong></div>
+            <div class="portal-stat-pill"><span>Late</span><strong style="color:#e65100;">${att.lateCount}</strong></div>
+            <div class="portal-stat-pill"><span>Excused</span><strong style="color:#0d47a1;">${att.excusedCount}</strong></div>
+            <div class="portal-stat-pill"><span>Attendance Rate</span><strong>${Number(att.attendancePercentage || 0).toFixed(1)}%</strong></div>
+        `;
+
+        const filterVal = attFilter.value;
+        const recs = (att.records || []).filter((r) => !filterVal || r.status === filterVal);
+
+        if (recs.length === 0) {
+            attContainer.innerHTML = `<div class="empty-state">No attendance records found${filterVal ? ` with status ${escapeHtml(filterVal)}` : ""}.</div>`;
+            return;
+        }
+
+        attContainer.innerHTML = `
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Class</th>
+                            <th>Subject / Session</th>
+                            <th>Status</th>
+                            <th>Remarks</th>
+                            <th>Recorded At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${recs.map((r) => `
+                            <tr>
+                                <td><strong>${escapeHtml(r.sessionDate || "-")}</strong></td>
+                                <td>${escapeHtml(r.className || "-")}</td>
+                                <td>${escapeHtml(r.subjectName || r.sessionType)}</td>
+                                <td>${attendanceBadge(r.status)}</td>
+                                <td>${escapeHtml(r.remarks || "-")}</td>
+                                <td>${escapeHtml(formatDateTime(r.recordedAt))}</td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    function renderFinanceTab() {
+        const fin = state.overview?.finance;
+        if (!fin) {
+            finStats.innerHTML = "";
+            invoicesContainer.innerHTML = `<div class="empty-state">Finance records unavailable.</div>`;
+            paymentsContainer.innerHTML = `<div class="empty-state">Payment receipts unavailable.</div>`;
+            return;
+        }
+
+        finStats.innerHTML = `
+            <div class="portal-stat-pill"><span>Total Billed</span><strong>${escapeHtml(formatUgx(fin.totalBilled, fin.currencyCode))}</strong></div>
+            <div class="portal-stat-pill"><span>Total Paid</span><strong style="color:#1b5e20;">${escapeHtml(formatUgx(fin.totalPaid, fin.currencyCode))}</strong></div>
+            <div class="portal-stat-pill"><span>Outstanding Balance</span><strong style="color:#b71c1c;">${escapeHtml(formatUgx(fin.totalBalance, fin.currencyCode))}</strong></div>
+        `;
+
+        const invoices = fin.invoices || [];
+        invBadge.textContent = `${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`;
+        if (invoices.length === 0) {
+            invoicesContainer.innerHTML = `<div class="empty-state">No fee invoices have been issued to your account yet.</div>`;
+        } else {
+            invoicesContainer.innerHTML = `
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Invoice No</th>
+                                <th>Fee Category</th>
+                                <th>Total</th>
+                                <th>Paid</th>
+                                <th>Balance</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${invoices.map((inv) => `
+                                <tr>
+                                    <td><strong>${escapeHtml(inv.invoiceNumber)}</strong></td>
+                                    <td>${escapeHtml(inv.feeCategory)}</td>
+                                    <td>${escapeHtml(formatUgx(inv.totalAmount, inv.currencyCode))}</td>
+                                    <td>${escapeHtml(formatUgx(inv.amountPaid, inv.currencyCode))}</td>
+                                    <td><strong>${escapeHtml(formatUgx(inv.balance, inv.currencyCode))}</strong></td>
+                                    <td>${escapeHtml(inv.dueDate || "-")}</td>
+                                    <td>${invoiceBadge(inv)}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        const payments = fin.payments || [];
+        payBadge.textContent = `${payments.length} receipt${payments.length === 1 ? "" : "s"}`;
+        if (payments.length === 0) {
+            paymentsContainer.innerHTML = `<div class="empty-state">No fee payments recorded yet.</div>`;
+        } else {
+            paymentsContainer.innerHTML = `
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Receipt No</th>
+                                <th>Invoice</th>
+                                <th>Fee Category</th>
+                                <th>Amount Paid</th>
+                                <th>Method</th>
+                                <th>Payment Date</th>
+                                <th>Receipt PDF</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${payments.map((p) => `
+                                <tr>
+                                    <td><strong>${escapeHtml(p.receiptNumber)}</strong></td>
+                                    <td>${escapeHtml(p.invoiceNumber || "-")}</td>
+                                    <td>${escapeHtml(p.feeCategory || "-")}</td>
+                                    <td><strong>${escapeHtml(formatUgx(p.amountPaid, p.currencyCode))}</strong></td>
+                                    <td><span class="badge badge-info">${escapeHtml(PAYMENT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod)}</span></td>
+                                    <td>${escapeHtml(p.paymentDate || "-")}</td>
+                                    <td>
+                                        <div class="portal-row-actions">
+                                            <button type="button" class="btn btn-primary btn-sm" data-sp-receipt-dl="${escapeHtml(p.id)}" data-sp-receipt-no="${escapeHtml(p.receiptNumber)}">📄 PDF</button>
+                                            <button type="button" class="btn btn-ghost btn-sm" data-sp-receipt-open="${escapeHtml(p.id)}" data-sp-receipt-no="${escapeHtml(p.receiptNumber)}">👁️ Open</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            paymentsContainer.querySelectorAll("[data-sp-receipt-dl]").forEach((btn) => {
+                btn.addEventListener("click", () => downloadOwnReceiptPdf(btn.dataset.spReceiptDl, btn.dataset.spReceiptNo, false, btn));
+            });
+            paymentsContainer.querySelectorAll("[data-sp-receipt-open]").forEach((btn) => {
+                btn.addEventListener("click", () => downloadOwnReceiptPdf(btn.dataset.spReceiptOpen, btn.dataset.spReceiptNo, true, btn));
+            });
+        }
+    }
+
+    async function downloadOwnReceiptPdf(paymentId, receiptNumber, openInNewTab, triggerBtn) {
+        const origText = triggerBtn ? triggerBtn.textContent : "";
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = "⏳...";
+        }
+        showBanner("info", `Generating PDF receipt ${receiptNumber || ""}...`);
+
+        try {
+            const blob = await apiRequest(`/portal/student/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`, {
+                headers: { Accept: "application/pdf, application/json" }
+            });
+            if (!(blob instanceof Blob) || blob.size === 0) {
+                throw new Error("Server returned an empty PDF receipt.");
+            }
+            const url = URL.createObjectURL(blob);
+            if (openInNewTab) {
+                window.open(url, "_blank", "noopener");
+            } else {
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `fee-receipt-${receiptNumber || paymentId}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            }
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            showBanner("success", `Fee receipt ${receiptNumber || ""} downloaded.`);
+            showToast("Fee receipt PDF ready!", "success");
+        } catch (err) {
+            showBanner("error", `Could not download receipt PDF: ${err.message}`);
+            showToast(err.message, "error");
+        } finally {
+            if (triggerBtn) {
+                triggerBtn.textContent = origText;
+                triggerBtn.disabled = false;
+            }
+        }
+    }
+
+    function renderLibraryTab() {
+        const lib = state.overview?.library;
+        if (!lib) {
+            libStats.innerHTML = "";
+            loansContainer.innerHTML = `<div class="empty-state">Library records unavailable.</div>`;
+            catalogContainer.innerHTML = `<div class="empty-state">Catalog unavailable.</div>`;
+            return;
+        }
+
+        libStats.innerHTML = `
+            <div class="portal-stat-pill"><span>Active Loans</span><strong>${lib.activeLoansCount}</strong></div>
+            <div class="portal-stat-pill"><span>Overdue Loans</span><strong style="color:${lib.overdueLoansCount > 0 ? "#b71c1c" : "#1b5e20"};">${lib.overdueLoansCount}</strong></div>
+            <div class="portal-stat-pill"><span>Total Fines</span><strong>${escapeHtml(formatUgx(lib.totalFinesUgx, "UGX"))}</strong></div>
+        `;
+
+        const borrowings = lib.borrowings || [];
+        loansBadge.textContent = `${borrowings.length} record${borrowings.length === 1 ? "" : "s"}`;
+
+        if (borrowings.length === 0) {
+            loansContainer.innerHTML = `<div class="empty-state">You have no library borrowing records yet.</div>`;
+        } else {
+            loansContainer.innerHTML = `
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Book / Resource</th>
+                                <th>Author</th>
+                                <th>Issued</th>
+                                <th>Due Date</th>
+                                <th>Returned</th>
+                                <th>Status</th>
+                                <th>Fine (UGX)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${borrowings.map((b) => `
+                                <tr>
+                                    <td><strong>${escapeHtml(b.resourceTitle)}</strong></td>
+                                    <td>${escapeHtml(b.author || "-")}</td>
+                                    <td>${escapeHtml(b.issueDate || "-")}</td>
+                                    <td>${escapeHtml(b.dueDate || "-")}</td>
+                                    <td>${escapeHtml(b.returnDate || "-")}</td>
+                                    <td>${loanStatusBadge(b)}</td>
+                                    <td>${Number(b.fineAmount || 0) > 0 ? `<strong>${escapeHtml(formatUgx(b.fineAmount, "UGX"))}</strong>` : "UGX 0"}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        renderLibraryCatalog();
+    }
+
+    function renderLibraryCatalog() {
+        const all = state.overview?.library?.catalog || [];
+        const q = (libSearch.value || "").trim().toLowerCase();
+        const filtered = q
+            ? all.filter((r) =>
+                (r.title || "").toLowerCase().includes(q)
+                || (r.author || "").toLowerCase().includes(q)
+                || (r.isbn || "").toLowerCase().includes(q)
+                || (r.resourceType || "").toLowerCase().includes(q))
+            : all;
+
+        if (filtered.length === 0) {
+            catalogContainer.innerHTML = `<div class="empty-state">No library resources match your search.</div>`;
+            return;
+        }
+
+        catalogContainer.innerHTML = `
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Type</th>
+                            <th>Shelf / ISBN</th>
+                            <th>Availability</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${filtered.map((r) => `
+                            <tr>
+                                <td><strong>${escapeHtml(r.title)}</strong></td>
+                                <td>${escapeHtml(r.author || "-")}</td>
+                                <td><span class="badge badge-info">${escapeHtml(r.resourceType)}</span></td>
+                                <td>${escapeHtml([r.shelfLocation, r.isbn].filter(Boolean).join(" • ") || "-")}</td>
+                                <td>
+                                    <span class="badge ${r.availableCopies > 0 ? "badge-success" : "badge-warning"}">
+                                        ${r.availableCopies} / ${r.totalCopies} available
+                                    </span>
+                                </td>
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    function renderProfileTab() {
+        const st = state.overview?.student;
+        const enrollments = state.overview?.enrollments || [];
+        const user = authStore.getUser();
+        const school = user?.institution || { name: "Your School" };
+
+        if (!st) {
+            profileContainer.innerHTML = `<div class="glass-card"><div class="card-body"><div class="empty-state">No linked student profile found.</div></div></div>`;
+            return;
+        }
+
+        profileContainer.innerHTML = `
+            <div class="glass-card">
+                <div class="card-header"><h3>👤 Personal &amp; Academic Details</h3></div>
+                <div class="card-body portal-detail-grid">
+                    <div><strong>Full Name:</strong> ${escapeHtml([st.firstName, st.middleName, st.lastName].filter(Boolean).join(" "))}</div>
+                    <div><strong>Admission No:</strong> ${escapeHtml(st.admissionNumber)}</div>
+                    <div><strong>Status:</strong> <span class="badge badge-success">${escapeHtml(st.status || "ACTIVE")}</span></div>
+                    <div><strong>Admission Date:</strong> ${escapeHtml(st.admissionDate || "-")}</div>
+                    <div><strong>Gender:</strong> ${escapeHtml(st.gender || "-")}</div>
+                    <div><strong>Date of Birth:</strong> ${escapeHtml(st.dateOfBirth || "-")}</div>
+                    <div><strong>Email:</strong> ${escapeHtml(st.email || user?.email || "-")}</div>
+                    <div><strong>Phone:</strong> ${escapeHtml(st.phoneNumber || "-")}</div>
+                    <div><strong>Guardian:</strong> ${escapeHtml(st.guardianName || "-")}</div>
+                    <div><strong>Guardian Phone:</strong> ${escapeHtml(st.guardianPhone || "-")}</div>
+                </div>
+            </div>
+            <div class="glass-card">
+                <div class="card-header"><h3>🔐 Privacy &amp; Enrollment History</h3></div>
+                <div class="card-body">
+                    <div class="portal-info-note">
+                        <strong>Institution:</strong> ${escapeHtml(school.name)} &bull;
+                        All results, report cards, attendance, invoices, receipts, and library loans shown here are strictly scoped to your authenticated student account via PostgreSQL Row-Level Security.
+                    </div>
+                    ${enrollments.length === 0
+                        ? `<div class="empty-state">No enrollment history recorded.</div>`
+                        : `<div class="table-wrap"><table class="data-table"><thead><tr><th>Year</th><th>Class</th><th>Roll No</th><th>Status</th></tr></thead><tbody>
+                            ${enrollments.map((e) => `
+                                <tr>
+                                    <td>${escapeHtml(e.yearName)}</td>
+                                    <td>${escapeHtml(e.unitCode)} — ${escapeHtml(e.unitName)}</td>
+                                    <td>${escapeHtml(e.rollNumber || "-")}</td>
+                                    <td><span class="badge ${e.enrollmentStatus === "ACTIVE" ? "badge-success" : "badge-info"}">${escapeHtml(e.enrollmentStatus)}</span></td>
+                                </tr>
+                            `).join("")}
+                          </tbody></table></div>`}
+                </div>
+            </div>
+        `;
+    }
+
+    async function loadOverview() {
+        state.isBusy = true;
+        refreshBtn.disabled = true;
+        try {
+            const res = await apiRequest("/portal/student/me");
+            state.overview = res?.data || null;
+            renderHeaderAndKpis();
+            renderOverviewTab();
+            populateResultsSelectors();
+            renderAttendanceTab();
+            renderFinanceTab();
+            renderLibraryTab();
+            renderProfileTab();
+        } catch (err) {
+            showBanner("error", err.message || "Unable to load Student Portal data.");
+            overviewEnrollment.innerHTML = `<div class="empty-state">${escapeHtml(err.message || "Unable to load student profile.")}</div>`;
+            overviewResults.innerHTML = `<div class="empty-state">Results unavailable.</div>`;
+            resultsContainer.innerHTML = `<div class="empty-state">Results unavailable.</div>`;
+            attContainer.innerHTML = `<div class="empty-state">Attendance unavailable.</div>`;
+            invoicesContainer.innerHTML = `<div class="empty-state">Invoices unavailable.</div>`;
+            paymentsContainer.innerHTML = `<div class="empty-state">Receipts unavailable.</div>`;
+            loansContainer.innerHTML = `<div class="empty-state">Library loans unavailable.</div>`;
+            catalogContainer.innerHTML = `<div class="empty-state">Library catalog unavailable.</div>`;
+        } finally {
+            state.isBusy = false;
+            refreshBtn.disabled = false;
+        }
+    }
+
+    // Bind events once
+    tabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.spTab)));
+    root.querySelectorAll("[data-sp-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.spJump));
+    });
+    refreshBtn.addEventListener("click", () => { showBanner("", ""); loadOverview(); });
+    resEnrollmentSelect.addEventListener("change", () => renderResultsTable());
+    resPeriodSelect.addEventListener("change", () => renderResultsTable());
+    downloadReportBtn.addEventListener("click", () => downloadOwnReportCardPdf(false, downloadReportBtn));
+    openReportBtn.addEventListener("click", () => downloadOwnReportCardPdf(true, openReportBtn));
+    quickPdfBtn.addEventListener("click", () => downloadOwnReportCardPdf(false, quickPdfBtn));
+    attFilter.addEventListener("change", () => renderAttendanceTab());
+    libSearch.addEventListener("input", () => renderLibraryCatalog());
+
+    loadOverview();
+}

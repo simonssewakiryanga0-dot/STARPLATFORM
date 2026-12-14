@@ -92,6 +92,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/students/{id}/attendance")
+    @PreAuthorize("hasAnyAuthority('attendance.record', 'student.read')")
     @Operation(summary = "View attendance history and percentage for a student")
     public ResponseEntity<ApiResponse<StudentAttendanceHistoryDto>> getStudentAttendance(
             @AuthenticationPrincipal StarPrincipal principal,
