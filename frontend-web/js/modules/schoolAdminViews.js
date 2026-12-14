@@ -5,6 +5,7 @@ import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { renderStudentsView } from "./studentsView.js";
 import { renderTeachersView } from "./teachersView.js";
+import { renderClassesView, renderSubjectsView } from "./academicsView.js";
 import { renderAttendanceView } from "./attendanceView.js";
 import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
@@ -101,99 +102,6 @@ async function renderSchoolDashboard(onNavigate) {
         `,
         bind: (root) => {
             root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
-        }
-    };
-}
-
-async function renderClassesView() {
-    let units = [{ unitCode: "P5-A", unitName: "Primary Five", unitType: "CLASS", streamName: "A", capacity: 45, status: "ACTIVE" }];
-    if (!authStore.isDemoMode()) {
-        try { units = (await apiRequest("/academic-units")).data || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Class & Academic Unit Management</h2><p>Organize classes, streams, departments, programmes, and capacities.</p></div></section>
-            <div class="grid-2-1">
-                <div class="glass-card"><div class="card-header"><h3>🏛️ Classes & Units</h3></div><div class="card-body">
-                    <div class="table-responsive"><table class="data-table">
-                        <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Stream</th><th>Capacity</th><th>Status</th></tr></thead>
-                        <tbody>${units.map(u => `<tr><td><strong>${escapeHtml(u.unitCode)}</strong></td><td>${escapeHtml(u.unitName)}</td><td>${escapeHtml(u.unitType)}</td><td>${escapeHtml(u.streamName || "-")}</td><td>${u.capacity ?? "-"}</td><td><span class="badge badge-success">${escapeHtml(u.status)}</span></td></tr>`).join("")}</tbody>
-                    </table></div>
-                </div></div>
-                <div class="glass-card"><div class="card-header"><h3>➕ Add New Class</h3></div><div class="card-body">
-                    <form id="class-form">
-                        <div class="form-group"><label class="form-label">Class Code <span class="req">*</span></label><input class="form-control" name="unitCode" required placeholder="e.g. P5-A"></div>
-                        <div class="form-group"><label class="form-label">Class Name <span class="req">*</span></label><input class="form-control" name="unitName" required placeholder="e.g. Primary Five"></div>
-                        <div class="form-group"><label class="form-label">Unit Type</label><select class="form-control" name="unitType"><option value="CLASS">Class</option><option value="STREAM">Stream</option><option value="DEPARTMENT">Department</option><option value="PROGRAMME">Programme</option></select></div>
-                        <div class="form-group"><label class="form-label">Stream</label><input class="form-control" name="streamName" placeholder="A"></div>
-                        <div class="form-group"><label class="form-label">Capacity</label><input class="form-control" type="number" name="capacity" value="45" min="1"></div>
-                        <button type="submit" class="btn btn-success btn-block">✔ Save Class</button>
-                    </form>
-                </div></div>
-            </div>
-        `,
-        bind: () => {
-            document.getElementById("class-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const payload = Object.fromEntries(new FormData(e.target).entries());
-                payload.capacity = Number(payload.capacity);
-                if (authStore.isDemoMode()) { showToast("Preview Mode: Class form validated!", "info"); return; }
-                try {
-                    await apiRequest("/academic-units", { method: "POST", body: JSON.stringify(payload) });
-                    showToast("Class created successfully!", "success");
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
-        }
-    };
-}
-
-async function renderSubjectsView() {
-    let subjects = [{ subjectCode: "MAT-001", subjectName: "Mathematics", category: "CORE", caWeightPercentage: 40, examWeightPercentage: 60, status: "ACTIVE" }];
-    if (!authStore.isDemoMode()) {
-        try { subjects = (await apiRequest("/subjects")).data || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Subject Management</h2><p>Configure subjects, categories (Core/Elective/Optional), and CA/Exam weighting (must total 100%).</p></div></section>
-            <div class="grid-2-1">
-                <div class="glass-card"><div class="card-header"><h3>📚 Subjects List</h3></div><div class="card-body">
-                    <div class="table-responsive"><table class="data-table">
-                        <thead><tr><th>Code</th><th>Subject</th><th>Category</th><th>CA / Exam %</th><th>Status</th></tr></thead>
-                        <tbody>${subjects.map(s => `<tr><td><strong>${escapeHtml(s.subjectCode)}</strong></td><td>${escapeHtml(s.subjectName)}</td><td><span class="badge badge-info">${escapeHtml(s.category)}</span></td><td>${s.caWeightPercentage}% / ${s.examWeightPercentage}%</td><td><span class="badge badge-success">${escapeHtml(s.status)}</span></td></tr>`).join("")}</tbody>
-                    </table></div>
-                </div></div>
-                <div class="glass-card"><div class="card-header"><h3>➕ Add New Subject</h3></div><div class="card-body">
-                    <form id="subject-form">
-                        <div class="form-group"><label class="form-label">Subject Code <span class="req">*</span></label><input class="form-control" name="subjectCode" required placeholder="MAT-001"></div>
-                        <div class="form-group"><label class="form-label">Subject Name <span class="req">*</span></label><input class="form-control" name="subjectName" required placeholder="Mathematics"></div>
-                        <div class="form-group"><label class="form-label">Category</label><select class="form-control" name="category"><option value="CORE">Core</option><option value="ELECTIVE">Elective</option><option value="OPTIONAL">Optional</option></select></div>
-                        <div class="form-grid">
-                            <div class="form-group"><label class="form-label">CA Weight %</label><input class="form-control" type="number" name="caWeightPercentage" value="40"></div>
-                            <div class="form-group"><label class="form-label">Exam Weight %</label><input class="form-control" type="number" name="examWeightPercentage" value="60"></div>
-                        </div>
-                        <button type="submit" class="btn btn-success btn-block">✔ Save Subject</button>
-                    </form>
-                </div></div>
-            </div>
-        `,
-        bind: () => {
-            document.getElementById("subject-form").addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const payload = Object.fromEntries(new FormData(e.target).entries());
-                payload.caWeightPercentage = Number(payload.caWeightPercentage);
-                payload.examWeightPercentage = Number(payload.examWeightPercentage);
-                if (payload.caWeightPercentage + payload.examWeightPercentage !== 100) {
-                    showModal({ type: "danger", title: "Validation Error", message: "CA Weight + Exam Weight must total exactly 100%." });
-                    return;
-                }
-                if (authStore.isDemoMode()) { showToast("Preview Mode: Subject validated!", "info"); return; }
-                try {
-                    await apiRequest("/subjects", { method: "POST", body: JSON.stringify(payload) });
-                    showToast("Subject saved successfully!", "success");
-                    e.target.reset();
-                } catch (err) { showModal({ type: "danger", title: "Error", message: err.message }); }
-            });
         }
     };
 }
