@@ -1054,3 +1054,82 @@
 .academics-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
 .academics-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
 .academics-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+
+/* Notifications & Support Tickets Module Helpers */
+.comm-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+
+.comm-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg-strong);
+    color: var(--royal-blue-900);
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.comm-tab:hover {
+    border-color: var(--royal-blue-500);
+    background: var(--white);
+}
+
+.comm-tab.active {
+    background: var(--grad-blue);
+    color: var(--white);
+    border-color: transparent;
+    box-shadow: 0 6px 16px rgba(13, 71, 161, 0.25);
+}
+
+.comm-form-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+.comm-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--royal-blue-50);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.84rem;
+    margin-bottom: var(--space-3);
+}
+
+.comm-message-box {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--white);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.9rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: var(--text-primary);
+}
+
+.comm-alert {
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: var(--space-4);
+    border: 1px solid transparent;
+}
+
+.comm-alert.info    { background: #e3f2fd; color: #0d47a1; border-color: #bbdefb; }
+.comm-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
+.comm-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
+.comm-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
