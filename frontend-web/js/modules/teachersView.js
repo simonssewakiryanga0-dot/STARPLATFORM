@@ -2,6 +2,7 @@ import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { mountPortalAccountPanel } from "../components/portalAccountPanel.js";
 
 /**
  * Exact backend Teacher.EmploymentStatus enum values (Teacher.java).
@@ -364,6 +365,8 @@ export async function renderTeachersView() {
                             </div>
                         </div>
                     </div>
+
+                    <div id="tch-portal-account-card" style="margin-bottom:18px;"></div>
 
                     <div class="grid-2" style="margin-bottom:18px;">
                         <div class="glass-card">
@@ -733,7 +736,10 @@ function bindTeachersView(root) {
                                             ${loadCount} ${loadCount === 1 ? "class" : "classes"}
                                         </span>
                                     </td>
-                                    <td>${statusBadge(t.employmentStatus)}</td>
+                                    <td>
+                                        ${statusBadge(t.employmentStatus)}
+                                        ${t.portalAccountLinked ? `<div style="margin-top:4px;"><span class="badge badge-info">🔐 Portal Login</span></div>` : ""}
+                                    </td>
                                     <td>
                                         <div class="teachers-row-actions">
                                             <button type="button" class="btn btn-primary btn-sm tch-open-btn" data-teacher-id="${escapeHtml(t.id)}" data-focus="profile">👁️ Profile</button>
@@ -908,6 +914,16 @@ function bindTeachersView(root) {
 
         renderAssignmentSection();
         checkDuplicateAssignmentGuard();
+
+        mountPortalAccountPanel({
+            container: root.querySelector("#tch-portal-account-card"),
+            entityType: "teacher",
+            entityId: t.id,
+            displayName: fullName(t),
+            defaultUsername: t.staffNumber,
+            defaultEmail: t.email,
+            onAccountChanged: () => loadTeachersPage(state.page)
+        });
     }
 
     async function refreshAllActiveAssignments() {

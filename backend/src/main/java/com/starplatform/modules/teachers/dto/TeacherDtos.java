@@ -83,8 +83,23 @@ public final class TeacherDtos {
             String bio,
             String profileImageKey,
             LocalDate joinedAt,
-            Instant createdAt
+            Instant createdAt,
+            boolean portalAccountLinked
     ) {
+        public TeacherDto(
+                UUID id, String staffNumber, String firstName, String lastName, String gender,
+                LocalDate dateOfBirth, String email, String phoneNumber, String department,
+                String qualification, Integer experienceYears, String employmentType,
+                String specialization, String employmentStatus, String address, String homeTown,
+                String nationality, String nextOfKinName, String nextOfKinPhone, String bio,
+                String profileImageKey, LocalDate joinedAt, Instant createdAt
+        ) {
+            this(id, staffNumber, firstName, lastName, gender, dateOfBirth, email, phoneNumber, department,
+                    qualification, experienceYears, employmentType, specialization, employmentStatus, address,
+                    homeTown, nationality, nextOfKinName, nextOfKinPhone, bio, profileImageKey, joinedAt,
+                    createdAt, false);
+        }
+
         public static TeacherDto from(Teacher t) {
             return new TeacherDto(
                     t.getId(), t.getStaffNumber(), t.getFirstName(), t.getLastName(), t.getGender(),
@@ -92,7 +107,8 @@ public final class TeacherDtos {
                     t.getQualification(), t.getExperienceYears(), t.getEmploymentType().name(),
                     t.getSpecialization(), t.getEmploymentStatus().name(), t.getAddress(),
                     t.getHomeTown(), t.getNationality(), t.getNextOfKinName(), t.getNextOfKinPhone(),
-                    t.getBio(), t.getProfileImageKey(), t.getJoinedAt(), t.getCreatedAt()
+                    t.getBio(), t.getProfileImageKey(), t.getJoinedAt(), t.getCreatedAt(),
+                    t.getUserId() != null
             );
         }
     }
