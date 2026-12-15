@@ -77,14 +77,27 @@ public final class StudentDtos {
             LocalDate admissionDate,
             String status,
             String notes,
-            Instant createdAt
+            Instant createdAt,
+            boolean portalAccountLinked
     ) {
+        public StudentDto(
+                UUID id, String admissionNumber, String firstName, String middleName, String lastName,
+                LocalDate dateOfBirth, String gender, String email, String phoneNumber, String address,
+                String guardianName, String guardianPhone, String guardianEmail, String profileImageKey,
+                LocalDate admissionDate, String status, String notes, Instant createdAt
+        ) {
+            this(id, admissionNumber, firstName, middleName, lastName, dateOfBirth, gender, email, phoneNumber,
+                    address, guardianName, guardianPhone, guardianEmail, profileImageKey, admissionDate, status,
+                    notes, createdAt, false);
+        }
+
         public static StudentDto from(Student s) {
             return new StudentDto(
                     s.getId(), s.getAdmissionNumber(), s.getFirstName(), s.getMiddleName(), s.getLastName(),
                     s.getDateOfBirth(), s.getGender(), s.getEmail(), s.getPhoneNumber(), s.getAddress(),
                     s.getGuardianName(), s.getGuardianPhone(), s.getGuardianEmail(), s.getProfileImageKey(),
-                    s.getAdmissionDate(), s.getStatus().name(), s.getNotes(), s.getCreatedAt()
+                    s.getAdmissionDate(), s.getStatus().name(), s.getNotes(), s.getCreatedAt(),
+                    s.getUserId() != null
             );
         }
     }

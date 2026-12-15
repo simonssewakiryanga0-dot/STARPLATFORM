@@ -2,6 +2,7 @@ import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { mountPortalAccountPanel } from "../components/portalAccountPanel.js";
 
 /**
  * Exact backend Student.Status enum values (Student.java).
@@ -327,6 +328,8 @@ export async function renderStudentsView() {
                             </div>
                         </div>
                     </div>
+
+                    <div id="stu-portal-account-card" style="margin-bottom:18px;"></div>
 
                     <div class="grid-2" style="margin-bottom:18px;">
                         <div class="glass-card">
@@ -690,7 +693,10 @@ function bindStudentsView(root) {
                                     <td>${escapeHtml(s.gender || "-")}</td>
                                     <td>${classCell}</td>
                                     <td>${guardianCell}</td>
-                                    <td>${studentStatusBadge(s.status)}</td>
+                                    <td>
+                                        ${studentStatusBadge(s.status)}
+                                        ${s.portalAccountLinked ? `<div style="margin-top:4px;"><span class="badge badge-info">🔐 Portal Login</span></div>` : ""}
+                                    </td>
                                     <td>
                                         <div class="students-row-actions">
                                             <button type="button" class="btn btn-primary btn-sm stu-open-profile-btn" data-student-id="${escapeHtml(s.id)}" data-focus="profile">👁️ Profile</button>
@@ -827,6 +833,16 @@ function bindStudentsView(root) {
         }
 
         checkDuplicateEnrollmentGuard();
+
+        mountPortalAccountPanel({
+            container: root.querySelector("#stu-portal-account-card"),
+            entityType: "student",
+            entityId: s.id,
+            displayName: fullName(s),
+            defaultUsername: s.admissionNumber,
+            defaultEmail: s.email,
+            onAccountChanged: () => loadStudentsPage(state.page)
+        });
     }
 
     async function loadStudentProfile(studentId) {

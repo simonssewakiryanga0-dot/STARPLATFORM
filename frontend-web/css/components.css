@@ -1409,3 +1409,65 @@
 .portal-alert.success { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
 .portal-alert.warning { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
 .portal-alert.error   { background: #ffebee; color: #b71c1c; border-color: #ffcdd2; }
+
+/* One-Time Provisioned Credentials Box */
+.portal-cred-box {
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: #eef6ff;
+    border: 1.5px solid #90caf9;
+    margin-bottom: var(--space-4);
+}
+
+.portal-cred-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    color: var(--royal-blue-900);
+}
+
+.portal-cred-warn {
+    margin: 0 0 10px;
+    font-size: 0.83rem;
+    color: #b71c1c;
+}
+
+.portal-cred-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+}
+
+.portal-cred-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.portal-cred-grid span {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+}
+
+.portal-cred-grid code {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--white);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.88rem;
+    color: var(--royal-blue-900);
+    word-break: break-all;
+}
+
+.portal-cred-secret {
+    font-weight: 800;
+    color: #b71c1c !important;
+    letter-spacing: 0.04em;
+}
