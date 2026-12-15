@@ -1,5 +1,6 @@
 import { APP_CONFIG } from "../core/config.js";
 import { authStore } from "../core/authStore.js";
+import { fetchAuthorizedBlobUrl } from "../core/mediaHelper.js";
 import { escapeHtml } from "./modal.js";
 
 /**
@@ -101,7 +102,10 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
     const topbarRightHtml = isSuperAdmin
         ? `
             <span class="pill-badge hide-on-mobile">👑 Super Admin</span>
-            <button type="button" class="pill-badge topbar-account-btn" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">👤 ${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</button>
+            <button type="button" class="pill-badge topbar-account-btn topbar-account-with-avatar" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">
+                <img id="topbar-sa-avatar" src="${APP_CONFIG.SUPER_ADMIN_AVATAR_PATH}" alt="${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}" class="topbar-avatar-img">
+                <span>${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</span>
+            </button>
             <button type="button" id="btn-topbar-logout" class="btn btn-danger btn-sm">🚪 Logout</button>
         `
         : `
@@ -167,6 +171,17 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
     backdrop.addEventListener("click", () => toggleMenu(false));
     document.getElementById("btn-logout").addEventListener("click", onLogout);
     document.getElementById("btn-topbar-logout")?.addEventListener("click", onLogout);
+
+    if (isSuperAdmin && user?.profileImageKey && !authStore.isDemoMode() && authStore.getAccessToken()) {
+        const avatarImg = document.getElementById("topbar-sa-avatar");
+        if (avatarImg) {
+            fetchAuthorizedBlobUrl("/auth/me/photo").then((blobUrl) => {
+                if (blobUrl && avatarImg.isConnected) {
+                    avatarImg.src = blobUrl;
+                }
+            }).catch(() => {});
+        }
+    }
 
     app.querySelectorAll("[data-route]").forEach(btn => {
         btn.addEventListener("click", () => {

@@ -1,5 +1,6 @@
 import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
+import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import {
@@ -239,18 +240,20 @@ function bindAdminProfileView(root) {
         }
         const initials = getInitials(p.firstName, p.lastName, "AD");
         const hasPhoto = Boolean(p.profileImageKey);
-        photoBadge.textContent = hasPhoto ? "Uploaded" : "Default Avatar";
+        const isSuperAdmin = Boolean(authStore.getUser()?.superAdmin);
+        photoBadge.textContent = hasPhoto ? "Uploaded" : (isSuperAdmin ? "Official Portrait" : "Default Avatar");
         photoRemoveBtn.style.display = hasPhoto ? "inline-flex" : "none";
 
         if (hasPhoto) {
             state.currentPhotoUrl = await fetchAuthorizedBlobUrl("/auth/me/photo");
         }
+        const avatarSrc = state.currentPhotoUrl || (isSuperAdmin ? APP_CONFIG.SUPER_ADMIN_AVATAR_PATH : null);
         photoCurrentBox.innerHTML = `
-            ${state.currentPhotoUrl
-                ? `<img src="${state.currentPhotoUrl}" alt="${escapeHtml(p.fullName)}" class="stu-avatar stu-avatar-lg">`
+            ${avatarSrc
+                ? `<img src="${avatarSrc}" alt="${escapeHtml(p.fullName)}" class="${isSuperAdmin ? "sa-profile-avatar-lg" : "stu-avatar stu-avatar-lg"}" style="object-position:top center;">`
                 : `<span class="stu-avatar stu-avatar-fallback stu-avatar-lg">${escapeHtml(initials)}</span>`}
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:6px;text-align:center;">
-                ${hasPhoto ? "Active profile picture" : "No custom picture set"}
+                ${hasPhoto ? "Active uploaded picture" : (isSuperAdmin ? "Official Super Admin portrait" : "No custom picture set")}
             </div>
         `;
     }

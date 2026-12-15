@@ -1755,6 +1755,34 @@
     background: #d0e7ff;
 }
 
+.topbar-account-with-avatar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 5px;
+}
+
+.topbar-avatar-img {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top center;
+    border: 2px solid #d32f2f;
+    box-shadow: 0 0 0 1.5px #ffffff;
+    flex-shrink: 0;
+}
+
+.sa-profile-avatar-lg {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top center;
+    border: 2.5px solid #d32f2f;
+    box-shadow: 0 0 0 2px #ffffff;
+}
+
 /* Phase 4 Step 4 — Parent Portal School Branding & Student Card */
 .parent-school-logo-wrap {
     width: 56px;

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  Linking,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -12,10 +11,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as Sharing from "expo-sharing";
 import {
   AuthResponseData,
   StudentPortalOverviewDto,
+  downloadAuthenticatedPdf,
   fetchStudentPortalOverview,
+  getStoredAccessToken,
   getStudentOwnPhotoUrl,
   getStudentPaymentReceiptPdfUrl,
   getStudentReportCardPdfUrl,
@@ -65,6 +67,7 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [downloadingPdfKey, setDownloadingPdfKey] = useState<string | null>(null);
 
   const loadOverview = useCallback(
     async (isRefresh = false) => {
@@ -110,19 +113,36 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
     return Math.round((sum / results.length) * 10) / 10;
   }, [overview]);
 
-  const openExternalPdf = async (url: string, label: string) => {
+  const downloadAndSharePdf = async (
+    url: string,
+    filename: string,
+    label: string,
+    key: string
+  ) => {
+    setDownloadingPdfKey(key);
     try {
-      const supported = await Linking.canOpenURL(url);
-      if (!supported) {
-        Alert.alert(label, `Open this URL in your browser:\n${url}`);
-        return;
+      const token = (await getStoredAccessToken()) || session.accessToken;
+      if (!token) {
+        throw new Error("Session expired. Please sign in again.");
       }
-      await Linking.openURL(url);
+      const downloaded = await downloadAuthenticatedPdf(url, token, filename);
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(downloaded.uri, {
+          mimeType: "application/pdf",
+          dialogTitle: label,
+          UTI: "com.adobe.pdf",
+        });
+      } else {
+        Alert.alert(label, `Saved PDF to:\n${downloaded.uri}`);
+      }
     } catch (err: unknown) {
       Alert.alert(
-        "Unable to Open PDF",
-        err instanceof Error ? err.message : "Failed to open document link."
+        "Unable to Download PDF",
+        err instanceof Error ? err.message : "Failed to download document."
       );
+    } finally {
+      setDownloadingPdfKey(null);
     }
   };
 
@@ -132,7 +152,13 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
       activeEnrollment?.id ?? firstResult?.enrollmentId,
       firstResult?.academicPeriodId
     );
-    openExternalPdf(url, "Official Report Card PDF");
+    const adm = overview?.student?.admissionNumber || "student";
+    downloadAndSharePdf(
+      url,
+      `report-card-${adm}.pdf`,
+      "Official Report Card PDF",
+      "report-card"
+    );
   };
 
   const schoolName = session.user.institution?.name || "Registered School";
@@ -269,9 +295,14 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
                 </Text>
                 <TouchableOpacity
                   style={styles.pdfBtn}
+                  disabled={downloadingPdfKey !== null}
                   onPress={handleOpenReportCard}
                 >
-                  <Text style={styles.pdfBtnText}>Report Card PDF</Text>
+                  <Text style={styles.pdfBtnText}>
+                    {downloadingPdfKey === "report-card"
+                      ? "Downloading..."
+                      : "Report Card PDF"}
+                  </Text>
                 </TouchableOpacity>
               </View>
 
@@ -438,14 +469,19 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
                       </View>
                       <TouchableOpacity
                         style={styles.outlineBtn}
+                        disabled={downloadingPdfKey !== null}
                         onPress={() =>
-                          openExternalPdf(
+                          downloadAndSharePdf(
                             getStudentPaymentReceiptPdfUrl(pay.id),
-                            `Receipt ${pay.receiptNumber}`
+                            `receipt-${pay.receiptNumber || pay.id}.pdf`,
+                            `Receipt ${pay.receiptNumber}`,
+                            pay.id
                           )
                         }
                       >
-                        <Text style={styles.outlineBtnText}>Receipt PDF</Text>
+                        <Text style={styles.outlineBtnText}>
+                          {downloadingPdfKey === pay.id ? "Loading..." : "Receipt PDF"}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   ))

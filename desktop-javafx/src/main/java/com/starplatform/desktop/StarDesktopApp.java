@@ -17,12 +17,15 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 
 import java.time.LocalDate;
@@ -346,11 +349,28 @@ public class StarDesktopApp extends Application {
                 navigate(activeRoute);
         });
 
-        Label userNameLbl = new Label("👤 " + fullName);
-        userNameLbl.getStyleClass().add("user-pill-name");
-        HBox userPill = new HBox(userNameLbl);
+        HBox userPill = new HBox(8);
         userPill.setAlignment(Pos.CENTER);
         userPill.getStyleClass().add("user-pill");
+        if (isSuperAdmin) {
+            var avatarUrl = getClass().getResource("/brand/super-admin-avatar.jpg");
+            if (avatarUrl != null) {
+                Image avatarImg = new Image(avatarUrl.toExternalForm(), 64, 64, true, true);
+                ImageView avatarView = new ImageView(avatarImg);
+                avatarView.setFitWidth(28);
+                avatarView.setFitHeight(28);
+                avatarView.setPreserveRatio(false);
+                avatarView.setClip(new Circle(14, 14, 14));
+                userPill.getChildren().add(avatarView);
+            }
+            Label userNameLbl = new Label(fullName);
+            userNameLbl.getStyleClass().add("user-pill-name");
+            userPill.getChildren().add(userNameLbl);
+        } else {
+            Label userNameLbl = new Label("👤 " + fullName);
+            userNameLbl.getStyleClass().add("user-pill-name");
+            userPill.getChildren().add(userNameLbl);
+        }
 
         String todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH));
         Label datePill = new Label("📅  " + todayStr);
