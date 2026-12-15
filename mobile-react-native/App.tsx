@@ -17,6 +17,7 @@ import {
   resolveMobileRole,
 } from "./src/api/starApi";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { ParentPortalScreen } from "./src/screens/ParentPortalScreen";
 import { StudentPortalScreen } from "./src/screens/StudentPortalScreen";
 import { TeacherPortalScreen } from "./src/screens/TeacherPortalScreen";
 
@@ -111,6 +112,15 @@ export default function App() {
       <>
         <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
         <StudentPortalScreen session={session} onLogout={handleLogout} />
+      </>
+    );
+  }
+
+  if (role === "PARENT") {
+    return (
+      <>
+        <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
+        <ParentPortalScreen session={session} onLogout={handleLogout} />
       </>
     );
   }

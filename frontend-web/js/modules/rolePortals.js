@@ -1,11 +1,12 @@
 import { authStore } from "../core/authStore.js";
 import { renderTeacherPortal } from "./teacherPortalView.js";
 import { renderStudentPortal } from "./studentPortalView.js";
+import { renderParentPortal } from "./parentPortalView.js";
 
-export { renderTeacherPortal, renderStudentPortal };
+export { renderTeacherPortal, renderStudentPortal, renderParentPortal };
 
 /**
- * Routes Teacher (tc-*) and Student (st-*) portal navigation to their live,
+ * Routes Teacher (tc-*), Student (st-*), and Parent (pr-*) portal navigation to their live,
  * JWT-scoped portal modules, enforcing primary-role isolation at the client router too.
  */
 export async function renderRolePortalRoute(route) {
@@ -23,6 +24,18 @@ export async function renderRolePortalRoute(route) {
             case "tc-classes":
             default:
                 return renderTeacherPortal("classes");
+        }
+    }
+
+    if (role === "PARENT") {
+        switch (route) {
+            case "pr-invoices":
+                return renderParentPortal("invoices");
+            case "pr-payments":
+                return renderParentPortal("payments");
+            case "pr-dashboard":
+            default:
+                return renderParentPortal("overview");
         }
     }
 

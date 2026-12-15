@@ -47,6 +47,11 @@ export const ROLE_MENUS = {
         { id: "st-library", label: "Library & Loans", icon: "📖" },
         { id: "st-profile", label: "My Profile", icon: "👤" }
     ],
+    PARENT: [
+        { id: "pr-dashboard", label: "Parent Dashboard", icon: "🏠" },
+        { id: "pr-invoices", label: "Fee Invoices", icon: "🧾" },
+        { id: "pr-payments", label: "Payments & Receipts", icon: "💳" }
+    ],
     ACCOUNTANT: [
         { id: "sc-finance", label: "Finance Dashboard", icon: "💰" },
         { id: "sc-students", label: "Student Invoices", icon: "🧾" }

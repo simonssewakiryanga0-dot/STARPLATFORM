@@ -95,7 +95,8 @@ async function navigate(route) {
         view = await renderAdminProfileView();
     } else if (role === "SUPER_ADMIN") {
         view = await renderSuperAdminRoute(targetRoute, navigate);
-    } else if (role === "TEACHER" || role === "STUDENT" || targetRoute.startsWith("tc-") || targetRoute.startsWith("st-")) {
+    } else if (role === "TEACHER" || role === "STUDENT" || role === "PARENT"
+            || targetRoute.startsWith("tc-") || targetRoute.startsWith("st-") || targetRoute.startsWith("pr-")) {
         view = await renderRolePortalRoute(targetRoute);
     } else {
         view = await renderSchoolAdminRoute(targetRoute, navigate);

@@ -28,7 +28,8 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V13__create_library_tables.sql",
                 "db/migration/V14__create_notifications_and_support_tables.sql",
                 "db/migration/V15__create_sync_tables.sql",
-                "db/migration/V16__add_school_identity_and_branding_columns.sql"
+                "db/migration/V16__add_school_identity_and_branding_columns.sql",
+                "db/migration/V17__create_parent_role_and_student_links.sql"
         );
 
         for (String path : expectedMigrations) {
@@ -60,5 +61,9 @@ class FlywayMigrationsIntegrityTest {
         String v16 = new ClassPathResource("db/migration/V16__add_school_identity_and_branding_columns.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(v16).contains("short_name", "primary_color", "secondary_color", "login_accent_color");
+
+        String v17 = new ClassPathResource("db/migration/V17__create_parent_role_and_student_links.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v17).contains("PARENT", "parent_student_links", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY");
     }
 }

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 /**
@@ -20,7 +21,7 @@ const SESSION_STORAGE_KEY = "star_platform_mobile_session_v1";
 // Authentication & Role Types
 // ============================================================================
 
-export type MobileRole = "TEACHER" | "STUDENT" | "UNSUPPORTED_ON_MOBILE";
+export type MobileRole = "TEACHER" | "STUDENT" | "PARENT" | "UNSUPPORTED_ON_MOBILE";
 
 export interface InstitutionSummary {
   id: string;
@@ -31,6 +32,15 @@ export interface InstitutionSummary {
   district?: string | null;
   countryCode: string;
   logoKey?: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  website?: string | null;
+  shortName?: string | null;
+  physicalAddress?: string | null;
+  description?: string | null;
+  primaryColor?: string | null;
+  secondaryColor?: string | null;
+  loginAccentColor?: string | null;
 }
 
 export interface AuthenticatedUser {
@@ -483,6 +493,36 @@ export interface StudentPortalOverviewDto {
 }
 
 // ============================================================================
+// Parent Portal DTOs (matching ParentPortalDtos.ParentPortalOverviewDto)
+// ============================================================================
+
+export interface ParentLinkedStudentDto {
+  student: StudentDto;
+  relationship: string;
+  primaryGuardian: boolean;
+  activeClassName: string | null;
+  academicYearName: string | null;
+  rollNumber: string | null;
+  totalBilled: number;
+  totalPaid: number;
+  totalBalance: number;
+  currencyCode: string;
+  invoices: StudentInvoiceItemDto[];
+  payments: StudentPaymentItemDto[];
+}
+
+export interface ParentPortalOverviewDto {
+  school: InstitutionSummary;
+  parentName: string;
+  parentEmail: string | null;
+  totalBilled: number;
+  totalPaid: number;
+  totalBalance: number;
+  currencyCode: string;
+  children: ParentLinkedStudentDto[];
+}
+
+// ============================================================================
 // SecureStore Session Persistence & Role Resolution
 // ============================================================================
 
@@ -515,6 +555,11 @@ export async function clearSavedSession(): Promise<void> {
   }
 }
 
+export async function getStoredAccessToken(): Promise<string | null> {
+  const saved = await loadSavedSession();
+  return saved?.accessToken ?? null;
+}
+
 export function resolveMobileRole(user: AuthenticatedUser | null | undefined): MobileRole {
   if (!user) {
     return "UNSUPPORTED_ON_MOBILE";
@@ -540,6 +585,9 @@ export function resolveMobileRole(user: AuthenticatedUser | null | undefined): M
     normalized.includes("ROLE_INSTRUCTOR")
   ) {
     return "TEACHER";
+  }
+  if (normalized.includes("PARENT") || normalized.includes("ROLE_PARENT")) {
+    return "PARENT";
   }
   if (normalized.includes("STUDENT") || normalized.includes("ROLE_STUDENT")) {
     return "STUDENT";
@@ -711,4 +759,76 @@ export function getStudentPaymentReceiptPdfUrl(paymentId: string): string {
 
 export function getStudentOwnPhotoUrl(): string {
   return `${API_BASE_URL}/portal/student/me/photo`;
+}
+
+// Parent Self-Service Portal (/api/v1/portal/parent/me*)
+
+export async function fetchParentPortalOverview(
+  accessToken: string
+): Promise<ParentPortalOverviewDto> {
+  return apiRequest<ParentPortalOverviewDto>("/portal/parent/me", {
+    method: "GET",
+    token: accessToken,
+  });
+}
+
+export function getSchoolLogoUrl(institutionId: string): string {
+  return `${API_BASE_URL}/institutions/${encodeURIComponent(institutionId)}/media/logo`;
+}
+
+export function getParentStudentPhotoUrl(studentId: string): string {
+  return `${API_BASE_URL}/portal/parent/me/students/${encodeURIComponent(studentId)}/photo`;
+}
+
+export function getParentPaymentReceiptPdfUrl(paymentId: string): string {
+  return `${API_BASE_URL}/portal/parent/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`;
+}
+
+export interface DownloadedPdf {
+  uri: string;
+  filename: string;
+}
+
+export async function downloadAuthenticatedPdf(
+  url: string,
+  accessToken: string,
+  suggestedFilename: string
+): Promise<DownloadedPdf> {
+  const baseDir = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+  if (!baseDir) {
+    throw new Error("Local file storage is unavailable on this device.");
+  }
+
+  const safeFilename =
+    suggestedFilename.replace(/[^a-zA-Z0-9._-]/g, "_") || "star-document.pdf";
+  const targetUri = `${baseDir}${safeFilename}`;
+
+  const result = await FileSystem.downloadAsync(url, targetUri, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/pdf, application/json",
+    },
+  });
+
+  if (result.status < 200 || result.status >= 300) {
+    let errorMessage = `PDF download failed (${result.status})`;
+    try {
+      const text = await FileSystem.readAsStringAsync(result.uri);
+      if (text) {
+        const parsed = JSON.parse(text) as { message?: string };
+        if (parsed?.message) {
+          errorMessage = parsed.message;
+        }
+      }
+    } catch {
+      // Fall back to HTTP status error
+    } finally {
+      await FileSystem.deleteAsync(result.uri, { idempotent: true }).catch(
+        () => undefined
+      );
+    }
+    throw new Error(errorMessage);
+  }
+
+  return { uri: result.uri, filename: safeFilename };
 }

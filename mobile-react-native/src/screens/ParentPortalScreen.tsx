@@ -1,0 +1,559 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import * as Sharing from "expo-sharing";
+import {
+  AuthResponseData,
+  ParentLinkedStudentDto,
+  ParentPortalOverviewDto,
+  downloadAuthenticatedPdf,
+  fetchParentPortalOverview,
+  getParentPaymentReceiptPdfUrl,
+  getParentStudentPhotoUrl,
+  getSchoolLogoUrl,
+  getStoredAccessToken,
+} from "../api/starApi";
+
+interface Props {
+  session: AuthResponseData;
+  onLogout: () => void;
+}
+
+type ParentTab = "INVOICES" | "PAYMENTS";
+
+function formatUgx(amount: number | null | undefined, currency = "UGX"): string {
+  const num = Number(amount ?? 0);
+  const rounded = Math.round(Number.isFinite(num) ? num : 0);
+  return `${currency} ${rounded.toLocaleString("en-US")}`;
+}
+
+function invoiceBadgeStyle(status: string, overdue: boolean): { bg: string; text: string; label: string } {
+  const upper = (status || "").toUpperCase();
+  if (upper === "PAID") {
+    return { bg: "#e6f4ea", text: "#1b873f", label: "PAID" };
+  }
+  if (upper === "PARTIAL") {
+    return overdue
+      ? { bg: "#ffebee", text: "#d32f2f", label: "PARTIAL • OVERDUE" }
+      : { bg: "#fff4e5", text: "#c76c00", label: "PARTIALLY PAID" };
+  }
+  if (overdue) {
+    return { bg: "#ffebee", text: "#d32f2f", label: "OVERDUE" };
+  }
+  return { bg: "#ffebee", text: "#d32f2f", label: upper || "UNPAID" };
+}
+
+/**
+ * Live Parent Portal Screen (Phase 4).
+ * Displays school branding (logo + colors), linked child photo & details,
+ * fee balance summary, invoice statuses, payment history, and authenticated PDF receipts.
+ */
+export function ParentPortalScreen({ session, onLogout }: Props) {
+  const [activeTab, setActiveTab] = useState<ParentTab>("INVOICES");
+  const [overview, setOverview] = useState<ParentPortalOverviewDto | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const loadOverview = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const data = await fetchParentPortalOverview(session.accessToken);
+        setOverview(data);
+        setLogoFailed(false);
+        setFailedPhotos({});
+        if (data.children.length > 0) {
+          setSelectedStudentId((prev) =>
+            data.children.some((c) => c.student.id === prev)
+              ? prev
+              : data.children[0].student.id
+          );
+        }
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load Parent Portal data."
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [session.accessToken]
+  );
+
+  useEffect(() => {
+    loadOverview(false);
+  }, [loadOverview]);
+
+  const selectedChild: ParentLinkedStudentDto | undefined = useMemo(() => {
+    const list = overview?.children ?? [];
+    return list.find((c) => c.student.id === selectedStudentId) ?? list[0];
+  }, [overview, selectedStudentId]);
+
+  const handleDownloadReceipt = async (paymentId: string, receiptNumber: string) => {
+    setDownloadingId(paymentId);
+    try {
+      const token = (await getStoredAccessToken()) || session.accessToken;
+      if (!token) {
+        throw new Error("Session expired. Please sign in again.");
+      }
+      const downloaded = await downloadAuthenticatedPdf(
+        getParentPaymentReceiptPdfUrl(paymentId),
+        token,
+        `receipt-${receiptNumber || paymentId}.pdf`
+      );
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(downloaded.uri, {
+          mimeType: "application/pdf",
+          dialogTitle: `Receipt ${receiptNumber}`,
+          UTI: "com.adobe.pdf",
+        });
+      } else {
+        Alert.alert("Receipt Saved", `Saved PDF receipt to:\n${downloaded.uri}`);
+      }
+    } catch (err: unknown) {
+      Alert.alert(
+        "Receipt Download Failed",
+        err instanceof Error ? err.message : "Could not download receipt PDF."
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const school = overview?.school || session.user.institution;
+  const headerBg = school?.loginAccentColor || "#041d4d";
+  const primaryColor = school?.primaryColor || "#0d47a1";
+  const secondaryColor = school?.secondaryColor || "#d32f2f";
+  const schoolName = school?.name || "Registered School";
+  const hasLogo = Boolean(school?.logoKey && school?.id) && !logoFailed;
+
+  const childStudent = selectedChild?.student;
+  const childFullName = childStudent
+    ? `${childStudent.firstName} ${childStudent.lastName}`.trim()
+    : "";
+  const childInitials = childStudent
+    ? `${childStudent.firstName.charAt(0)}${childStudent.lastName.charAt(0)}`.toUpperCase()
+    : "ST";
+  const hasChildPhoto =
+    Boolean(childStudent?.profileImageKey && childStudent?.id) &&
+    !failedPhotos[childStudent?.id || ""];
+
+  const curr = selectedChild?.currencyCode || overview?.currencyCode || "UGX";
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      {/* School-Branded Header */}
+      <View style={[styles.header, { backgroundColor: headerBg }]}>
+        <View style={styles.headerBrandRow}>
+          <View style={styles.schoolLogoBox}>
+            {hasLogo && school?.id ? (
+              <Image
+                source={{
+                  uri: getSchoolLogoUrl(school.id),
+                  headers: { Authorization: `Bearer ${session.accessToken}` },
+                }}
+                style={styles.schoolLogoImg}
+                resizeMode="contain"
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <Text style={[styles.schoolCrestText, { color: primaryColor }]}>
+                {(school?.code || "SC").slice(0, 3)}
+              </Text>
+            )}
+          </View>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.schoolTitle} numberOfLines={1}>
+              {schoolName}
+            </Text>
+            <Text style={styles.parentSub} numberOfLines={1}>
+              Parent Portal • {overview?.parentName || session.user.firstName}
+            </Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          style={[styles.logoutBtn, { backgroundColor: secondaryColor }]}
+          onPress={onLogout}
+        >
+          <Text style={styles.logoutBtnText}>Logout</Text>
+        </TouchableOpacity>
+      </View>
+
+      {loading && !overview ? (
+        <View style={styles.centerBox}>
+          <ActivityIndicator size="large" color={primaryColor} />
+          <Text style={styles.mutedText}>Loading Parent Portal...</Text>
+        </View>
+      ) : error && !overview ? (
+        <View style={styles.centerBox}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: primaryColor }]}
+            onPress={() => loadOverview(false)}
+          >
+            <Text style={styles.primaryBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadOverview(true)}
+              tintColor={primaryColor}
+            />
+          }
+        >
+          {/* Multi-Child Switcher */}
+          {(overview?.children ?? []).length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {(overview?.children ?? []).map((c) => {
+                const active = c.student.id === selectedChild?.student.id;
+                return (
+                  <TouchableOpacity
+                    key={c.student.id}
+                    style={[
+                      styles.childChip,
+                      active && { backgroundColor: primaryColor, borderColor: primaryColor },
+                    ]}
+                    onPress={() => setSelectedStudentId(c.student.id)}
+                  >
+                    <Text style={[styles.childChipText, active && styles.childChipTextActive]}>
+                      {c.student.firstName} {c.student.lastName}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {!selectedChild ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>No Linked Students</Text>
+              <Text style={styles.mutedText}>
+                No student records are currently linked to your parent account. Contact your school administrator to link your child.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {/* Student Identity Card */}
+              <View style={styles.card}>
+                <View style={styles.studentCardRow}>
+                  {hasChildPhoto && childStudent ? (
+                    <Image
+                      source={{
+                        uri: getParentStudentPhotoUrl(childStudent.id),
+                        headers: { Authorization: `Bearer ${session.accessToken}` },
+                      }}
+                      style={styles.studentPhoto}
+                      onError={() =>
+                        setFailedPhotos((prev) => ({
+                          ...prev,
+                          [childStudent.id]: true,
+                        }))
+                      }
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.studentPhotoFallback,
+                        { backgroundColor: primaryColor },
+                      ]}
+                    >
+                      <Text style={styles.studentPhotoText}>{childInitials}</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.studentCardInfo}>
+                    <Text style={styles.studentName}>{childFullName}</Text>
+                    <Text style={styles.studentMeta}>
+                      Adm No.: {childStudent?.admissionNumber}
+                    </Text>
+                    <Text style={styles.studentMeta}>
+                      Class: {selectedChild.activeClassName || "Not enrolled"}
+                      {selectedChild.academicYearName
+                        ? ` • ${selectedChild.academicYearName}`
+                        : ""}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Fee Balance Summary */}
+              <View style={styles.kpiRow}>
+                <View style={[styles.kpiCard, { backgroundColor: primaryColor }]}>
+                  <Text style={styles.kpiValue} numberOfLines={1}>
+                    {formatUgx(selectedChild.totalBilled, curr)}
+                  </Text>
+                  <Text style={styles.kpiLabel}>Total Billed</Text>
+                </View>
+                <View style={[styles.kpiCard, { backgroundColor: "#1b873f" }]}>
+                  <Text style={styles.kpiValue} numberOfLines={1}>
+                    {formatUgx(selectedChild.totalPaid, curr)}
+                  </Text>
+                  <Text style={styles.kpiLabel}>Total Paid</Text>
+                </View>
+                <View style={[styles.kpiCard, { backgroundColor: secondaryColor }]}>
+                  <Text style={styles.kpiValue} numberOfLines={1}>
+                    {formatUgx(selectedChild.totalBalance, curr)}
+                  </Text>
+                  <Text style={styles.kpiLabel}>Balance Due</Text>
+                </View>
+              </View>
+
+              {/* Tabs */}
+              <View style={styles.tabRow}>
+                {(
+                  [
+                    { key: "INVOICES", label: `Invoices (${selectedChild.invoices.length})` },
+                    { key: "PAYMENTS", label: `Payments (${selectedChild.payments.length})` },
+                  ] as const
+                ).map((t) => {
+                  const active = activeTab === t.key;
+                  return (
+                    <TouchableOpacity
+                      key={t.key}
+                      style={[
+                        styles.tabBtn,
+                        active && { backgroundColor: primaryColor },
+                      ]}
+                      onPress={() => setActiveTab(t.key)}
+                    >
+                      <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                        {t.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {activeTab === "INVOICES" ? (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Fee Invoices</Text>
+                  {selectedChild.invoices.length === 0 ? (
+                    <Text style={styles.mutedText}>
+                      No fee invoices have been issued yet.
+                    </Text>
+                  ) : (
+                    selectedChild.invoices.map((inv) => {
+                      const badge = invoiceBadgeStyle(inv.status, inv.overdue);
+                      return (
+                        <View key={inv.id} style={styles.listRow}>
+                          <View style={styles.listRowMain}>
+                            <Text style={styles.rowTitle}>
+                              {inv.feeCategory} ({inv.invoiceNumber})
+                            </Text>
+                            <Text style={styles.rowSub}>
+                              Total: {formatUgx(inv.totalAmount, inv.currencyCode)} • Paid:{" "}
+                              {formatUgx(inv.amountPaid, inv.currencyCode)}
+                            </Text>
+                            <Text style={styles.rowMeta}>
+                              Balance: {formatUgx(inv.balance, inv.currencyCode)}
+                              {inv.dueDate ? ` • Due ${inv.dueDate}` : ""}
+                            </Text>
+                          </View>
+                          <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                            <Text style={[styles.badgeText, { color: badge.text }]}>
+                              {badge.label}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              ) : (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>Payment History &amp; Receipts</Text>
+                  {selectedChild.payments.length === 0 ? (
+                    <Text style={styles.mutedText}>
+                      No fee payments recorded yet.
+                    </Text>
+                  ) : (
+                    selectedChild.payments.map((pay) => (
+                      <View key={pay.id} style={styles.listRow}>
+                        <View style={styles.listRowMain}>
+                          <Text style={styles.rowTitle}>
+                            {pay.receiptNumber} • {formatUgx(pay.amountPaid, pay.currencyCode)}
+                          </Text>
+                          <Text style={styles.rowSub}>
+                            {pay.feeCategory} ({pay.invoiceNumber})
+                          </Text>
+                          <Text style={styles.rowMeta}>
+                            {pay.paymentDate} • {pay.paymentMethod}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[
+                            styles.receiptBtn,
+                            { borderColor: primaryColor },
+                            downloadingId === pay.id && styles.btnDisabled,
+                          ]}
+                          disabled={downloadingId !== null}
+                          onPress={() =>
+                            handleDownloadReceipt(pay.id, pay.receiptNumber)
+                          }
+                        >
+                          <Text style={[styles.receiptBtnText, { color: primaryColor }]}>
+                            {downloadingId === pay.id ? "Loading..." : "Receipt PDF"}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                  )}
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: "#eef4fc" },
+  header: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  headerBrandRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  schoolLogoBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 4,
+    overflow: "hidden",
+  },
+  schoolLogoImg: { width: "100%", height: "100%" },
+  schoolCrestText: { fontSize: 13, fontWeight: "900" },
+  headerTextCol: { flex: 1 },
+  schoolTitle: { color: "#ffffff", fontSize: 16, fontWeight: "900" },
+  parentSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 2 },
+  logoutBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  logoutBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 12.5 },
+  body: { flex: 1 },
+  bodyContent: { padding: 14, paddingBottom: 28, gap: 12 },
+  childChip: {
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#c8dcf4",
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginRight: 8,
+  },
+  childChipText: { fontSize: 12.5, fontWeight: "700", color: "#0b2e6b" },
+  childChipTextActive: { color: "#ffffff" },
+  card: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#d7e4f5",
+  },
+  cardTitle: { fontSize: 16, fontWeight: "800", color: "#041d4d", marginBottom: 10 },
+  studentCardRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  studentPhoto: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: "#cbdcf2",
+  },
+  studentPhotoFallback: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  studentPhotoText: { color: "#ffffff", fontSize: 18, fontWeight: "900" },
+  studentCardInfo: { flex: 1 },
+  studentName: { fontSize: 17, fontWeight: "900", color: "#041d4d" },
+  studentMeta: { fontSize: 12.5, color: "#4e6785", marginTop: 2 },
+  kpiRow: { flexDirection: "row", gap: 8 },
+  kpiCard: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  kpiValue: { color: "#ffffff", fontSize: 13.5, fontWeight: "900" },
+  kpiLabel: { color: "rgba(255,255,255,0.9)", fontSize: 10.5, fontWeight: "700", marginTop: 3 },
+  tabRow: { flexDirection: "row", gap: 8 },
+  tabBtn: {
+    flex: 1,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#d7e4f5",
+  },
+  tabText: { fontSize: 13, fontWeight: "700", color: "#0b2e6b" },
+  tabTextActive: { color: "#ffffff" },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#edf2f9",
+    gap: 8,
+  },
+  listRowMain: { flex: 1 },
+  rowTitle: { fontSize: 13.5, fontWeight: "800", color: "#041d4d" },
+  rowSub: { fontSize: 12, color: "#3d5675", marginTop: 2 },
+  rowMeta: { fontSize: 11.5, color: "#607794", marginTop: 2 },
+  badge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
+  badgeText: { fontSize: 10.5, fontWeight: "800" },
+  receiptBtn: {
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    backgroundColor: "#eef5ff",
+  },
+  receiptBtnText: { fontSize: 11.5, fontWeight: "800" },
+  btnDisabled: { opacity: 0.6 },
+  primaryBtn: { borderRadius: 999, paddingHorizontal: 22, paddingVertical: 12, alignItems: "center" },
+  primaryBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 14 },
+  centerBox: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  mutedText: { fontSize: 13, color: "#5f7694" },
+  errorText: { fontSize: 13.5, color: "#d32f2f", fontWeight: "700", textAlign: "center" },
+});

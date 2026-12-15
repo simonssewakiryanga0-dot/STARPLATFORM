@@ -63,6 +63,7 @@ class AuthStore {
         if (this.state?.user?.superAdmin || roles.includes("SUPER_ADMIN")) return "SUPER_ADMIN";
         if (roles.includes("SCHOOL_ADMIN")) return "SCHOOL_ADMIN";
         if (roles.includes("TEACHER") || roles.includes("LECTURER") || roles.includes("INSTRUCTOR")) return "TEACHER";
+        if (roles.includes("PARENT")) return "PARENT";
         if (roles.includes("ACCOUNTANT")) return "ACCOUNTANT";
         return "STUDENT";
     }
