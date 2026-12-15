@@ -1,0 +1,76 @@
+# ==============================================================================
+# STAR PLATFORM — Hardened Production Spring Profile (Phase 10)
+# Activate with: SPRING_PROFILES_ACTIVE=prod
+#
+# All sensitive values (${DB_URL}, ${DB_PASSWORD}, ${FLYWAY_PASSWORD},
+# ${JWT_SECRET}) are intentionally required with ZERO insecure fallbacks so the
+# service fails fast if deployed without explicit environment configuration.
+# ==============================================================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript
+    min-response-size: 1024
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+spring:
+  datasource:
+    # Restricted runtime role (NOSUPERUSER NOBYPASSRLS) so PostgreSQL Forced RLS
+    # strictly isolates every school tenant.
+    url: ${DB_URL}
+    username: ${DB_USERNAME:star_app}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: StarPlatformProdHikariPool
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:5}
+      connection-timeout: 15000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    # Dedicated schema-owner role for Flyway migrations only.
+    enabled: true
+    baseline-on-migrate: false
+    url: ${DB_URL}
+    user: ${FLYWAY_USER:star_migrator}
+    password: ${FLYWAY_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
+    com.starplatform: INFO
+
+star:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-expiration-seconds: ${JWT_ACCESS_EXPIRATION_SECONDS:900}
+    refresh-expiration-seconds: ${JWT_REFRESH_EXPIRATION_SECONDS:604800}
+  storage:
+    local-path: ${STAR_STORAGE_LOCAL_PATH:/app/storage/uploads}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://starplatform.ug}
