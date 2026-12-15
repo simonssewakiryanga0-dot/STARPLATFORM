@@ -110,7 +110,11 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
         `
         : `
             <span class="pill-badge hide-on-mobile">📅 2026 – 2027 | Term 1</span>
-            <button type="button" class="pill-badge topbar-account-btn" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">👤 ${escapeHtml(user.firstName)}</button>
+            <button type="button" class="pill-badge topbar-account-btn topbar-account-with-avatar" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">
+                <img id="topbar-user-avatar" src="" alt="${escapeHtml(user.firstName)}" class="topbar-avatar-img" style="display:none;">
+                <span id="topbar-user-icon">👤</span>
+                <span>${escapeHtml(user.firstName)}</span>
+            </button>
             <button type="button" id="btn-topbar-logout" class="btn btn-danger btn-sm">🚪 Logout</button>
         `;
 
@@ -172,14 +176,28 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
     document.getElementById("btn-logout").addEventListener("click", onLogout);
     document.getElementById("btn-topbar-logout")?.addEventListener("click", onLogout);
 
-    if (isSuperAdmin && user?.profileImageKey && !authStore.isDemoMode() && authStore.getAccessToken()) {
-        const avatarImg = document.getElementById("topbar-sa-avatar");
-        if (avatarImg) {
-            fetchAuthorizedBlobUrl("/auth/me/photo").then((blobUrl) => {
-                if (blobUrl && avatarImg.isConnected) {
-                    avatarImg.src = blobUrl;
-                }
-            }).catch(() => {});
+    if (!authStore.isDemoMode() && authStore.getAccessToken()) {
+        if (isSuperAdmin && user?.profileImageKey) {
+            const avatarImg = document.getElementById("topbar-sa-avatar");
+            if (avatarImg) {
+                fetchAuthorizedBlobUrl("/auth/me/photo").then((blobUrl) => {
+                    if (blobUrl && avatarImg.isConnected) {
+                        avatarImg.src = blobUrl;
+                    }
+                }).catch(() => {});
+            }
+        } else if (!isSuperAdmin) {
+            const avatarImg = document.getElementById("topbar-user-avatar");
+            const avatarIcon = document.getElementById("topbar-user-icon");
+            if (avatarImg) {
+                fetchAuthorizedBlobUrl("/auth/me/photo").then((blobUrl) => {
+                    if (blobUrl && avatarImg.isConnected) {
+                        avatarImg.src = blobUrl;
+                        avatarImg.style.display = "inline-block";
+                        if (avatarIcon) avatarIcon.style.display = "none";
+                    }
+                }).catch(() => {});
+            }
         }
     }
 

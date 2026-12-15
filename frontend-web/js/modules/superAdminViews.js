@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { fetchAuthorizedBlobUrl } from "../core/mediaHelper.js";
 
 const INSTITUTION_TYPES = [
     { value: "PRIMARY", label: "Primary School" },
@@ -393,6 +394,27 @@ async function renderSchoolsManager(onNavigate) {
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-sm" id="sa-logo-btn">⬆️ Upload Logo</button>
                             </form>
+
+                            <hr style="border:none;border-top:1px solid var(--border-subtle);margin:16px 0;">
+
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                <h4 style="margin:0;color:var(--royal-blue-900);">🖼️ School Photo Gallery (Max 5)</h4>
+                                <span class="badge badge-info" id="sa-gallery-count">0 / 5</span>
+                            </div>
+                            <div id="sa-gallery-grid" class="settings-gallery-grid" style="margin-bottom:12px;">
+                                <div class="empty-state">No gallery photos uploaded yet.</div>
+                            </div>
+                            <form id="sa-gallery-form">
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-gallery-file">Add School Gallery Photo (PNG, JPEG, or WebP — up to 5 MB)</label>
+                                    <input class="form-control" type="file" id="sa-gallery-file" accept="image/png,image/jpeg,image/webp" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-gallery-caption">Caption (Optional)</label>
+                                    <input class="form-control" type="text" id="sa-gallery-caption" maxlength="200" placeholder="e.g. Main Administration Block">
+                                </div>
+                                <button type="submit" class="btn btn-success btn-sm" id="sa-gallery-btn">🖼️ Add Photo to Gallery</button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -425,6 +447,12 @@ async function renderSchoolsManager(onNavigate) {
             const activateBtn = root.querySelector("#sa-btn-activate");
             const logoForm = root.querySelector("#sa-logo-form");
             const logoFile = root.querySelector("#sa-logo-file");
+            const galleryCount = root.querySelector("#sa-gallery-count");
+            const galleryGrid = root.querySelector("#sa-gallery-grid");
+            const galleryForm = root.querySelector("#sa-gallery-form");
+            const galleryFile = root.querySelector("#sa-gallery-file");
+            const galleryCaption = root.querySelector("#sa-gallery-caption");
+            const galleryBtn = root.querySelector("#sa-gallery-btn");
 
             function showBanner(type, msg) {
                 banner.innerHTML = msg ? `<div class="sa-alert ${escapeHtml(type)}" role="alert">${escapeHtml(msg)}</div>` : "";
@@ -534,10 +562,70 @@ async function renderSchoolsManager(onNavigate) {
 
                     suspendBtn.disabled = s.status === "SUSPENDED";
                     activateBtn.disabled = s.status === "ACTIVE";
+                    renderSchoolGallery(s);
                     detailCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 } catch (err) {
                     showBanner("error", `Could not load school overview: ${err.message}`);
                 }
+            }
+
+            async function renderSchoolGallery(school) {
+                const photos = school?.photos || [];
+                galleryCount.textContent = `${photos.length} / 5`;
+                galleryBtn.disabled = photos.length >= 5;
+                if (photos.length === 0) {
+                    galleryGrid.innerHTML = `<div class="empty-state">No gallery photos uploaded for this school yet.</div>`;
+                    return;
+                }
+                galleryGrid.innerHTML = photos.map((p) => `
+                    <div class="settings-gallery-item" data-sa-photo-id="${escapeHtml(p.id)}">
+                        <div class="settings-gallery-img-wrap" data-sa-photo-slot="${escapeHtml(p.id)}">
+                            <span style="font-size:0.78rem;color:var(--text-muted);">Loading...</span>
+                        </div>
+                        <div class="settings-gallery-meta">
+                            <span class="settings-gallery-caption">${escapeHtml(p.caption || "School photo")}</span>
+                            <button type="button" class="btn btn-danger btn-sm sa-del-photo-btn" data-photo-id="${escapeHtml(p.id)}">🗑️</button>
+                        </div>
+                    </div>
+                `).join("");
+
+                photos.forEach((p) => {
+                    const slot = galleryGrid.querySelector(`[data-sa-photo-slot="${CSS.escape(p.id)}"]`);
+                    if (!slot) return;
+                    fetchAuthorizedBlobUrl(`/institutions/${encodeURIComponent(school.id)}/media/photos/${encodeURIComponent(p.id)}`)
+                        .then((url) => {
+                            if (url && slot.isConnected) {
+                                slot.innerHTML = `<img src="${url}" alt="${escapeHtml(p.caption || "School photo")}" style="width:100%;height:110px;object-fit:cover;border-radius:8px;">`;
+                            } else if (slot.isConnected) {
+                                slot.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">Preview unavailable</span>`;
+                            }
+                        }).catch(() => {});
+                });
+
+                galleryGrid.querySelectorAll(".sa-del-photo-btn").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const photoId = btn.dataset.photoId;
+                        showModal({
+                            type: "danger",
+                            title: "Delete School Gallery Photo?",
+                            message: "This photograph will be permanently removed from the school's gallery.",
+                            confirmText: "Delete Photo",
+                            onConfirm: async () => {
+                                try {
+                                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(school.id)}/photos/${encodeURIComponent(photoId)}`, {
+                                        method: "DELETE"
+                                    });
+                                    showBanner("success", "School gallery photograph deleted.");
+                                    showToast("Photo deleted!", "success");
+                                    await openSchoolDetail(school.id);
+                                } catch (err) {
+                                    showBanner("error", err.message);
+                                    showToast(err.message, "error");
+                                }
+                            }
+                        });
+                    });
+                });
             }
 
             editForm.addEventListener("submit", async (e) => {
@@ -618,6 +706,36 @@ async function renderSchoolsManager(onNavigate) {
                     showToast(err.message, "error");
                 } finally {
                     btn.disabled = false;
+                }
+            });
+
+            galleryForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.selectedId || !galleryFile.files?.[0]) {
+                    showToast("Please select a gallery image first.", "error");
+                    return;
+                }
+                const fd = new FormData();
+                fd.append("file", galleryFile.files[0]);
+                const caption = galleryCaption.value.trim();
+                const query = caption ? `?caption=${encodeURIComponent(caption)}` : "";
+                galleryBtn.disabled = true;
+                galleryBtn.textContent = "⏳ Uploading...";
+                try {
+                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(state.selectedId)}/photos${query}`, {
+                        method: "POST",
+                        body: fd
+                    });
+                    galleryForm.reset();
+                    showBanner("success", "School gallery photo uploaded successfully.");
+                    showToast("Gallery photo added!", "success");
+                    await openSchoolDetail(state.selectedId);
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    galleryBtn.disabled = (state.selected?.photos || []).length >= 5;
+                    galleryBtn.textContent = "🖼️ Add Photo to Gallery";
                 }
             });
 

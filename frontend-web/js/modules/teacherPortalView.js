@@ -2,6 +2,8 @@ import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { getInitials } from "../core/mediaHelper.js";
+import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
 
 const ATTENDANCE_STATUSES = [
     { value: "PRESENT", label: "Present" },
@@ -1249,6 +1251,7 @@ function initTeacherPortalController(root, initialTab) {
         }
 
         profileContainer.innerHTML = `
+            <div id="tp-self-avatar-host" style="grid-column:1 / -1;"></div>
             <div class="glass-card">
                 <div class="card-header"><h3>👤 Personal &amp; Professional Profile</h3></div>
                 <div class="card-body portal-detail-grid">
@@ -1275,6 +1278,10 @@ function initTeacherPortalController(root, initialTab) {
                 </div>
             </div>
         `;
+        mountSelfAvatarCard(profileContainer.querySelector("#tp-self-avatar-host"), {
+            displayName: `${t.firstName} ${t.lastName}`.trim(),
+            initials: getInitials(t.firstName, t.lastName, "TC")
+        });
     }
 
     async function loadOverview() {

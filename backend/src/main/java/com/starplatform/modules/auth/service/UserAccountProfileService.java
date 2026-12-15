@@ -9,9 +9,12 @@ import com.starplatform.modules.audit.entity.AuditLog;
 import com.starplatform.modules.audit.service.AuditService;
 import com.starplatform.modules.auth.dto.UserAccountProfileDtos.UpdateUserProfileRequest;
 import com.starplatform.modules.auth.dto.UserAccountProfileDtos.UserProfileDto;
+import com.starplatform.modules.students.repository.StudentRepository;
+import com.starplatform.modules.teachers.repository.TeacherRepository;
 import com.starplatform.modules.users.entity.User;
 import com.starplatform.modules.users.repository.UserRepository;
 import com.starplatform.security.StarPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -20,10 +23,13 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * Self-service account profile & profile-picture management for Super Admins and School Admins.
- * User identity is derived exclusively from the authenticated StarPrincipal.userId().
+ * Self-service account profile & profile-picture management.
+ * - Profile picture upload/replace/remove is available to ALL authenticated roles and automatically
+ *   stays in sync with linked Student/Teacher records inside the user's school.
+ * - Admin profile field updates (full name, unique email, phone) remain scoped to Super/School Admins.
  */
 @Service
 public class UserAccountProfileService {
@@ -33,15 +39,30 @@ public class UserAccountProfileService {
     private final UserRepository userRepository;
     private final LocalFileStorageService fileStorageService;
     private final AuditService auditService;
+    private final TeacherRepository teacherRepository;
+    private final StudentRepository studentRepository;
 
     public UserAccountProfileService(
             UserRepository userRepository,
             LocalFileStorageService fileStorageService,
             AuditService auditService
     ) {
+        this(userRepository, fileStorageService, auditService, null, null);
+    }
+
+    @Autowired
+    public UserAccountProfileService(
+            UserRepository userRepository,
+            LocalFileStorageService fileStorageService,
+            AuditService auditService,
+            TeacherRepository teacherRepository,
+            StudentRepository studentRepository
+    ) {
         this.userRepository = userRepository;
         this.fileStorageService = fileStorageService;
         this.auditService = auditService;
+        this.teacherRepository = teacherRepository;
+        this.studentRepository = studentRepository;
     }
 
     public record AvatarResource(Resource resource, MediaType mediaType) {
@@ -101,7 +122,7 @@ public class UserAccountProfileService {
     @Transactional
     public UserProfileDto uploadOwnProfilePhoto(StarPrincipal principal, MultipartFile file) {
         User user = findUserOrThrow(principal);
-        String oldKey = user.getProfileImageKey();
+        String oldKey = resolveEffectivePhotoKey(user, principal.institutionId());
         String newKey = fileStorageService.storeImage(
                 "users/" + user.getId() + "/avatar",
                 file,
@@ -109,7 +130,10 @@ public class UserAccountProfileService {
         );
         user.setProfileImageKey(newKey);
         User saved = userRepository.save(user);
-        fileStorageService.deleteIfExists(oldKey);
+        syncLinkedRolePhoto(user.getId(), principal.institutionId(), newKey);
+        if (StringUtils.hasText(oldKey) && !oldKey.equals(newKey)) {
+            fileStorageService.deleteIfExists(oldKey);
+        }
 
         auditService.record(principal.institutionId(), user.getId(), "USER_PROFILE_PHOTO_UPDATED", "User",
                 user.getId(), AuditLog.AuditLevel.INFO, "Updated own profile picture", null,
@@ -120,12 +144,13 @@ public class UserAccountProfileService {
     @Transactional
     public UserProfileDto deleteOwnProfilePhoto(StarPrincipal principal) {
         User user = findUserOrThrow(principal);
-        String oldKey = user.getProfileImageKey();
+        String oldKey = resolveEffectivePhotoKey(user, principal.institutionId());
         if (!StringUtils.hasText(oldKey)) {
             throw new ResourceNotFoundException("PROFILE_PHOTO_NOT_FOUND", "No profile picture is currently uploaded");
         }
         user.setProfileImageKey(null);
         User saved = userRepository.save(user);
+        syncLinkedRolePhoto(user.getId(), principal.institutionId(), null);
         fileStorageService.deleteIfExists(oldKey);
 
         auditService.record(principal.institutionId(), user.getId(), "USER_PROFILE_PHOTO_REMOVED", "User",
@@ -136,14 +161,53 @@ public class UserAccountProfileService {
     @Transactional(readOnly = true)
     public AvatarResource loadOwnProfilePhoto(StarPrincipal principal) {
         User user = findUserOrThrow(principal);
-        if (!StringUtils.hasText(user.getProfileImageKey())) {
+        String key = resolveEffectivePhotoKey(user, principal.institutionId());
+        if (!StringUtils.hasText(key)) {
             throw new ResourceNotFoundException("PROFILE_PHOTO_NOT_FOUND", "No profile picture is currently uploaded");
         }
-        String key = user.getProfileImageKey();
         return new AvatarResource(
                 fileStorageService.loadAsResource(key),
                 fileStorageService.detectMediaType(key)
         );
+    }
+
+    private String resolveEffectivePhotoKey(User user, UUID institutionId) {
+        if (StringUtils.hasText(user.getProfileImageKey())) {
+            return user.getProfileImageKey();
+        }
+        if (institutionId != null) {
+            if (studentRepository != null) {
+                var st = studentRepository.findByUserIdAndInstitutionId(user.getId(), institutionId).orElse(null);
+                if (st != null && StringUtils.hasText(st.getProfileImageKey())) {
+                    return st.getProfileImageKey();
+                }
+            }
+            if (teacherRepository != null) {
+                var tc = teacherRepository.findByUserIdAndInstitutionId(user.getId(), institutionId).orElse(null);
+                if (tc != null && StringUtils.hasText(tc.getProfileImageKey())) {
+                    return tc.getProfileImageKey();
+                }
+            }
+        }
+        return null;
+    }
+
+    private void syncLinkedRolePhoto(UUID userId, UUID institutionId, String newKey) {
+        if (institutionId == null) {
+            return;
+        }
+        if (studentRepository != null) {
+            studentRepository.findByUserIdAndInstitutionId(userId, institutionId).ifPresent(st -> {
+                st.setProfileImageKey(newKey);
+                studentRepository.save(st);
+            });
+        }
+        if (teacherRepository != null) {
+            teacherRepository.findByUserIdAndInstitutionId(userId, institutionId).ifPresent(tc -> {
+                tc.setProfileImageKey(newKey);
+                teacherRepository.save(tc);
+            });
+        }
     }
 
     private User findUserOrThrow(StarPrincipal principal) {

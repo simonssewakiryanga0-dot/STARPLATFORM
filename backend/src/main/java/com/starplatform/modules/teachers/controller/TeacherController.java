@@ -15,6 +15,7 @@ import com.starplatform.security.TenantGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -124,7 +125,7 @@ public class TeacherController {
 
     @PostMapping(value = "/teachers/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('teacher.create')")
-    @Operation(summary = "Upload teacher profile photo")
+    @Operation(summary = "Upload or replace teacher profile photo (JPG, PNG, WebP up to 2 MB)")
     public ResponseEntity<ApiResponse<TeacherDto>> uploadPhoto(
             @AuthenticationPrincipal StarPrincipal principal,
             @PathVariable UUID id,
@@ -132,6 +133,34 @@ public class TeacherController {
     ) {
         UUID institutionId = TenantGuard.requireInstitutionId(principal);
         return ResponseEntity.ok(ApiResponse.ok("Teacher photo uploaded", teacherService.uploadPhoto(institutionId, id, file)));
+    }
+
+    @GetMapping("/teachers/{id}/photo")
+    @PreAuthorize("hasAuthority('teacher.read')")
+    @Operation(summary = "Download authorized teacher profile photo")
+    public ResponseEntity<Resource> getPhoto(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID id
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        TeacherService.PhotoResource photo = teacherService.loadPhotoResource(institutionId, id);
+        return ResponseEntity.ok()
+                .contentType(photo.mediaType())
+                .body(photo.resource());
+    }
+
+    @DeleteMapping("/teachers/{id}/photo")
+    @PreAuthorize("hasAuthority('teacher.create')")
+    @Operation(summary = "Remove teacher profile photo")
+    public ResponseEntity<ApiResponse<TeacherDto>> deletePhoto(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID id
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Teacher photo removed",
+                teacherService.deletePhoto(institutionId, id, principal.userId())
+        ));
     }
 
     @PostMapping("/teaching-assignments")

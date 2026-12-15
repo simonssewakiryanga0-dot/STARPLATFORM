@@ -62,8 +62,8 @@ public class UserProfileController {
     }
 
     @PostMapping(value = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'SCHOOL_ADMIN')")
-    @Operation(summary = "Upload or replace own profile picture (JPG, PNG, WebP up to 2 MB)")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Upload or replace own profile picture (JPG, PNG, WebP up to 2 MB) for any authenticated user")
     public ResponseEntity<ApiResponse<UserProfileDto>> uploadOwnPhoto(
             @AuthenticationPrincipal StarPrincipal principal,
             @RequestParam("file") MultipartFile file
@@ -75,8 +75,8 @@ public class UserProfileController {
     }
 
     @DeleteMapping("/photo")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'SCHOOL_ADMIN')")
-    @Operation(summary = "Remove own profile picture")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Remove own profile picture for any authenticated user")
     public ResponseEntity<ApiResponse<UserProfileDto>> deleteOwnPhoto(
             @AuthenticationPrincipal StarPrincipal principal
     ) {

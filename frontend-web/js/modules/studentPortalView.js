@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
+import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -950,6 +951,7 @@ function initStudentPortalController(root, initialTab) {
         }
 
         profileContainer.innerHTML = `
+            <div id="sp-self-avatar-host" style="grid-column:1 / -1;"></div>
             <div class="glass-card">
                 <div class="card-header"><h3>👤 Personal &amp; Academic Details</h3></div>
                 <div class="card-body">
@@ -1000,6 +1002,16 @@ function initStudentPortalController(root, initialTab) {
                 </div>
             </div>
         `;
+        mountSelfAvatarCard(profileContainer.querySelector("#sp-self-avatar-host"), {
+            displayName: [st.firstName, st.lastName].filter(Boolean).join(" "),
+            initials: getInitials(st.firstName, st.lastName, "ST"),
+            onPhotoChanged: async (newKey) => {
+                if (state.overview?.student) {
+                    state.overview.student.profileImageKey = newKey;
+                }
+                await loadStudentPhoto();
+            }
+        });
     }
 
     async function loadOverview() {
