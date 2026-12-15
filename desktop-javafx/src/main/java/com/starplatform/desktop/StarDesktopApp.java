@@ -3,7 +3,9 @@ package com.starplatform.desktop;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.starplatform.desktop.api.StarApiClient;
 import com.starplatform.desktop.ui.SchoolAdminPaneFactory;
+import com.starplatform.desktop.ui.StudentPortalPaneFactory;
 import com.starplatform.desktop.ui.SuperAdminPaneFactory;
+import com.starplatform.desktop.ui.TeacherPortalPaneFactory;
 import com.starplatform.desktop.ui.UiComponents;
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -45,8 +47,11 @@ public class StarDesktopApp extends Application {
     private final Map<String, Button> navButtons = new LinkedHashMap<>();
     private ScrollPane contentScroll;
     private String activeRoute;
+    private String primaryRole;
     private SuperAdminPaneFactory superAdminViews;
     private SchoolAdminPaneFactory schoolAdminViews;
+    private TeacherPortalPaneFactory teacherViews;
+    private StudentPortalPaneFactory studentViews;
 
     private record NavItem(String route, String label) {
     }
@@ -92,7 +97,7 @@ public class StarDesktopApp extends Application {
         });
 
         TextField identifierField = new TextField();
-        identifierField.setPromptText("superadmin@starplatform.ug or admin@school.ac.ug");
+        identifierField.setPromptText("Email, Staff ID (KSA-TEA-001), or Admission No.");
         PasswordField passwordField = new PasswordField();
         passwordField.setPromptText("Enter your password");
 
@@ -145,7 +150,7 @@ public class StarDesktopApp extends Application {
 
     private void showWorkspaceScene(JsonNode authData) {
         JsonNode user = authData.path("user");
-        boolean isSuperAdmin = user.path("superAdmin").asBoolean(false);
+        this.primaryRole = StarApiClient.resolvePrimaryRole(user);
         String firstName = user.path("firstName").asText("User");
         String lastName = user.path("lastName").asText("");
         String fullName = (firstName + " " + lastName).trim();
@@ -154,21 +159,26 @@ public class StarDesktopApp extends Application {
             schoolName = "Registered School";
         }
 
-        this.superAdminViews = isSuperAdmin ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
-        this.schoolAdminViews = !isSuperAdmin ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate)
-                : null;
+        this.superAdminViews = "SUPER_ADMIN".equals(primaryRole)
+                ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
+        this.teacherViews = "TEACHER".equals(primaryRole)
+                ? new TeacherPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+        this.studentViews = "STUDENT".equals(primaryRole)
+                ? new StudentPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+        this.schoolAdminViews = ("SCHOOL_ADMIN".equals(primaryRole) || "ACCOUNTANT".equals(primaryRole))
+                ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate) : null;
 
         BorderPane appRoot = new BorderPane();
         appRoot.getStyleClass().add("app-root");
         appRoot.setPadding(new Insets(12));
 
         // 1. Floating Rounded Glossy Royal Blue Left Sidebar (matching mockup!)
-        VBox sidebar = buildSidebar(isSuperAdmin, schoolName);
+        VBox sidebar = buildSidebar(primaryRole, schoolName);
         BorderPane.setMargin(sidebar, new Insets(0, 14, 0, 0));
         appRoot.setLeft(sidebar);
 
         // 2. Right Column: Dual Frosted Top Glass Pills + Scrollable Module Workspace
-        HBox topHeader = buildDualTopHeader(isSuperAdmin, schoolName, fullName);
+        HBox topHeader = buildDualTopHeader(primaryRole, schoolName, fullName);
 
         contentScroll = new ScrollPane();
         contentScroll.setFitToWidth(true);
@@ -183,10 +193,16 @@ public class StarDesktopApp extends Application {
         attachStylesheet(scene);
         primaryStage.setScene(scene);
 
-        navigate(isSuperAdmin ? "sa-dashboard" : "sch-dashboard");
+        String defaultRoute = switch (primaryRole) {
+            case "SUPER_ADMIN" -> "sa-dashboard";
+            case "TEACHER" -> "tea-overview";
+            case "STUDENT" -> "stu-overview";
+            default -> "sch-dashboard";
+        };
+        navigate(defaultRoute);
     }
 
-    private VBox buildSidebar(boolean isSuperAdmin, String schoolName) {
+    private VBox buildSidebar(String role, String schoolName) {
         navButtons.clear();
 
         VBox sidebar = new VBox(7);
@@ -202,28 +218,45 @@ public class StarDesktopApp extends Application {
         logoBox.setPadding(new Insets(0, 0, 8, 0));
         sidebar.getChildren().add(logoBox);
 
-        Label sectionLbl = new Label(isSuperAdmin ? "SUPER ADMIN MENU" : schoolName.toUpperCase(Locale.ROOT));
+        String sectionHeader = switch (role) {
+            case "SUPER_ADMIN" -> "SUPER ADMIN MENU";
+            case "TEACHER" -> "TEACHER PORTAL";
+            case "STUDENT" -> "STUDENT PORTAL";
+            default -> schoolName.toUpperCase(Locale.ROOT);
+        };
+        Label sectionLbl = new Label(sectionHeader);
         sectionLbl.getStyleClass().add("sidebar-section");
         sectionLbl.setWrapText(true);
         sidebar.getChildren().add(sectionLbl);
 
-        List<NavItem> items = isSuperAdmin
-                ? List.of(
-                        new NavItem("sa-dashboard", "🏠   Dashboard"),
-                        new NavItem("sa-schools", "🏫   Schools"),
-                        new NavItem("sa-add-school", "➕   Add School"),
-                        new NavItem("sa-subscriptions", "💎   Subscriptions"),
-                        new NavItem("sa-audit", "🛡️   Audit Logs"),
-                        new NavItem("sa-support", "🎧   Help & Support"))
-                : List.of(
-                        new NavItem("sch-dashboard", "🏠   Dashboard"),
-                        new NavItem("sch-students", "🎓   Students"),
-                        new NavItem("sch-teachers", "👨‍🏫   Teachers"),
-                        new NavItem("sch-classes", "🏛️   Classes"),
-                        new NavItem("sch-subjects", "📚   Subjects"),
-                        new NavItem("sch-finance", "💰   Finance (UGX)"),
-                        new NavItem("sch-library", "📖   Library"),
-                        new NavItem("sch-support", "📢   Notices & Support"));
+        List<NavItem> items = switch (role) {
+            case "SUPER_ADMIN" -> List.of(
+                    new NavItem("sa-dashboard", "🏠   Dashboard"),
+                    new NavItem("sa-schools", "🏫   Schools"),
+                    new NavItem("sa-add-school", "➕   Add School"),
+                    new NavItem("sa-subscriptions", "💎   Subscriptions"),
+                    new NavItem("sa-audit", "🛡️   Audit Logs"),
+                    new NavItem("sa-support", "🎧   Help & Support"));
+            case "TEACHER" -> List.of(
+                    new NavItem("tea-overview", "🏠   My Workspace"),
+                    new NavItem("tea-attendance", "📋   Attendance"),
+                    new NavItem("tea-marks", "📝   Marks & Grades"));
+            case "STUDENT" -> List.of(
+                    new NavItem("stu-overview", "🏠   My Overview"),
+                    new NavItem("stu-results", "📊   Results & Report Card"),
+                    new NavItem("stu-attendance", "📋   Attendance"),
+                    new NavItem("stu-finance", "💰   Fees & Receipts"),
+                    new NavItem("stu-library", "📖   Library"));
+            default -> List.of(
+                    new NavItem("sch-dashboard", "🏠   Dashboard"),
+                    new NavItem("sch-students", "🎓   Students"),
+                    new NavItem("sch-teachers", "👨‍🏫   Teachers"),
+                    new NavItem("sch-classes", "🏛️   Classes"),
+                    new NavItem("sch-subjects", "📚   Subjects"),
+                    new NavItem("sch-finance", "💰   Finance (UGX)"),
+                    new NavItem("sch-library", "📖   Library"),
+                    new NavItem("sch-support", "📢   Notices & Support"));
+        };
 
         for (NavItem item : items) {
             Button btn = new Button(item.label());
@@ -258,9 +291,9 @@ public class StarDesktopApp extends Application {
         return sidebar;
     }
 
-    private HBox buildDualTopHeader(boolean isSuperAdmin, String schoolName, String fullName) {
-        // Left Glass Pill: STAR PLATFORM (Super Admin) or Isolated School Name (School
-        // Admin)
+    private HBox buildDualTopHeader(String role, String schoolName, String fullName) {
+        boolean isSuperAdmin = "SUPER_ADMIN".equals(role);
+        // Left Glass Pill: STAR PLATFORM (Super Admin) or Isolated School Name
         Region accentBar = new Region();
         accentBar.getStyleClass().add("brand-accent-bar");
         accentBar.setPrefHeight(36);
@@ -278,7 +311,12 @@ public class StarDesktopApp extends Application {
         } else {
             Label schTitle = new Label(schoolName);
             schTitle.getStyleClass().add("brand-star");
-            Label sub = new Label("School Management Workspace • Isolated Tenant");
+            String subText = switch (role) {
+                case "TEACHER" -> "Teacher Self-Service Workspace • Isolated Tenant";
+                case "STUDENT" -> "Student Academic Portal • Isolated Tenant";
+                default -> "School Management Workspace • Isolated Tenant";
+            };
+            Label sub = new Label(subText);
             sub.getStyleClass().add("topbar-sub");
             brandTexts.getChildren().addAll(schTitle, sub);
         }
@@ -290,7 +328,14 @@ public class StarDesktopApp extends Application {
 
         // Right Glass Pill: Role Pill + Live Indicator + Refresh + User Pill + Live
         // Date Pill
-        Label roleLbl = new Label(isSuperAdmin ? "👑  Super Admin" : "🏫  School Admin");
+        String roleTitle = switch (role) {
+            case "SUPER_ADMIN" -> "👑  Super Admin";
+            case "TEACHER" -> "👨‍🏫  Teacher Portal";
+            case "STUDENT" -> "🎓  Student Portal";
+            case "ACCOUNTANT" -> "💼  Accountant";
+            default -> "🏫  School Admin";
+        };
+        Label roleLbl = new Label(roleTitle);
         roleLbl.getStyleClass().add("role-pill-title");
         HBox rolePill = new HBox(roleLbl);
         rolePill.setAlignment(Pos.CENTER);
@@ -343,6 +388,20 @@ public class StarDesktopApp extends Application {
                 case "sa-audit" -> superAdminViews.buildAuditLogsView();
                 case "sa-support" -> superAdminViews.buildSupportTicketsView();
                 default -> superAdminViews.buildDashboard();
+            };
+        } else if (teacherViews != null) {
+            view = switch (route) {
+                case "tea-attendance" -> teacherViews.buildAttendanceView();
+                case "tea-marks" -> teacherViews.buildMarksView();
+                default -> teacherViews.buildOverview();
+            };
+        } else if (studentViews != null) {
+            view = switch (route) {
+                case "stu-results" -> studentViews.buildResultsView();
+                case "stu-attendance" -> studentViews.buildAttendanceView();
+                case "stu-finance" -> studentViews.buildFinanceView();
+                case "stu-library" -> studentViews.buildLibraryView();
+                default -> studentViews.buildOverview();
             };
         } else {
             view = switch (route) {

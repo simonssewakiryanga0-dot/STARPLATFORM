@@ -204,30 +204,78 @@ public class SchoolAdminPaneFactory {
     }
 
     private void loadStudentsInto(StackPane host, String searchTerm) {
-        UiComponents.runAsync(() -> UiComponents.extractList(api.listStudents(searchTerm, 50)), students -> {
+        UiComponents.runAsync(() -> api.listStudents(searchTerm, 50), pageData -> {
+            List<JsonNode> students = UiComponents.extractList(pageData);
+            long totalStudents = UiComponents.extractTotalCount(pageData);
             VBox page = new VBox(14);
             page.getChildren().add(UiComponents.heroBanner(
-                    "Student Management (" + students.size() + ")",
-                    "Register students with automatic Admission Numbers and manage institutional enrollment."
+                    "Student Management (" + totalStudents + ")",
+                    "Register students, provision Student Portal logins, and download official PDF report cards."
             ));
 
             TextField searchField = new TextField(searchTerm);
             searchField.setPromptText("Search by name or admission number...");
-            searchField.setPrefWidth(260);
+            searchField.setPrefWidth(240);
             Button searchBtn = new Button("Search");
             searchBtn.getStyleClass().add("btn-primary");
             searchBtn.setOnAction(e -> loadStudentsInto(host, searchField.getText()));
             searchField.setOnAction(e -> loadStudentsInto(host, searchField.getText()));
 
             TableView<JsonNode> table = UiComponents.buildTable(List.of(
-                    new UiComponents.ColumnSpec("Admission No.", n -> UiComponents.firstText(n, "admissionNumber"), 130),
-                    new UiComponents.ColumnSpec("Full Name", n -> UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName"), 165),
-                    new UiComponents.ColumnSpec("Gender", n -> UiComponents.firstText(n, "gender"), 80),
-                    new UiComponents.ColumnSpec("Guardian", n -> UiComponents.firstText(n, "guardianName"), 140),
-                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 90)
+                    new UiComponents.ColumnSpec("Admission No.", n -> UiComponents.firstText(n, "admissionNumber"), 125),
+                    new UiComponents.ColumnSpec("Full Name", n -> UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName"), 155),
+                    new UiComponents.ColumnSpec("Gender", n -> UiComponents.firstText(n, "gender"), 75),
+                    new UiComponents.ColumnSpec("Guardian", n -> UiComponents.firstText(n, "guardianName"), 125),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 85),
+                    new UiComponents.ColumnSpec("Portal Login", n -> n.path("portalAccountLinked").asBoolean(false) ? "✅ Linked" : "Not linked", 95)
             ), students, "No students registered yet.");
 
-            VBox listCard = UiComponents.glassCard("🎓 Registered Students", new VBox(10, new HBox(8, searchField, searchBtn), table));
+            Button portalBtn = new Button("🔑 Portal Login");
+            portalBtn.getStyleClass().add("btn-outline");
+            portalBtn.setOnAction(e -> {
+                JsonNode sel = table.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Student", "Click a student row in the table first to manage their portal login.");
+                    return;
+                }
+                String fullName = (UiComponents.firstText(sel, "firstName") + " " + UiComponents.firstText(sel, "lastName")).trim();
+                PortalAccountDialogHelper.open(
+                        api,
+                        "STUDENT",
+                        UiComponents.firstText(sel, "id"),
+                        fullName,
+                        UiComponents.firstText(sel, "admissionNumber"),
+                        UiComponents.firstText(sel, "email"),
+                        () -> loadStudentsInto(host, searchField.getText())
+                );
+            });
+
+            Button pdfBtn = new Button("📄 Report Card PDF");
+            pdfBtn.getStyleClass().add("btn-outline");
+            pdfBtn.setOnAction(e -> {
+                JsonNode sel = table.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Student", "Click a student row in the table first to download their PDF Report Card.");
+                    return;
+                }
+                String stId = UiComponents.firstText(sel, "id");
+                pdfBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.downloadStudentReportCardPdf(stId), doc -> {
+                    pdfBtn.setDisable(false);
+                    UiComponents.savePdfWithChooser(host.getScene() != null ? host.getScene().getWindow() : null,
+                            doc.bytes(), doc.filename());
+                }, err -> {
+                    pdfBtn.setDisable(false);
+                    UiComponents.showError("Report Card Failed", err.getMessage());
+                });
+            });
+
+            javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            HBox toolbar = new HBox(8, searchField, searchBtn, spacer, portalBtn, pdfBtn);
+            toolbar.setAlignment(Pos.CENTER_LEFT);
+
+            VBox listCard = UiComponents.glassCard("🎓 Registered Students", new VBox(10, toolbar, table));
             HBox.setHgrow(listCard, Priority.ALWAYS);
 
             // Registration Form
@@ -295,22 +343,58 @@ public class SchoolAdminPaneFactory {
     }
 
     private void loadTeachersInto(StackPane host, String searchTerm) {
-        UiComponents.runAsync(() -> UiComponents.extractList(api.listTeachers(searchTerm, 50)), teachers -> {
+        UiComponents.runAsync(() -> api.listTeachers(searchTerm, 50), pageData -> {
+            List<JsonNode> teachers = UiComponents.extractList(pageData);
+            long totalTeachers = UiComponents.extractTotalCount(pageData);
             VBox page = new VBox(14);
             page.getChildren().add(UiComponents.heroBanner(
-                    "Teacher Management (" + teachers.size() + ")",
-                    "Register teaching staff with automatic Staff IDs and department tracking."
+                    "Teacher Management (" + totalTeachers + ")",
+                    "Register teaching staff, track departments, and provision Teacher Portal logins."
             ));
 
+            TextField searchField = new TextField(searchTerm);
+            searchField.setPromptText("Search by name, staff ID, or department...");
+            searchField.setPrefWidth(240);
+            Button searchBtn = new Button("Search");
+            searchBtn.getStyleClass().add("btn-primary");
+            searchBtn.setOnAction(e -> loadTeachersInto(host, searchField.getText()));
+            searchField.setOnAction(e -> loadTeachersInto(host, searchField.getText()));
+
             TableView<JsonNode> table = UiComponents.buildTable(List.of(
-                    new UiComponents.ColumnSpec("Staff ID", n -> UiComponents.firstText(n, "staffNumber"), 120),
-                    new UiComponents.ColumnSpec("Full Name", n -> UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName"), 160),
-                    new UiComponents.ColumnSpec("Department", n -> UiComponents.firstText(n, "department"), 120),
-                    new UiComponents.ColumnSpec("Qualification", n -> UiComponents.firstText(n, "qualification"), 140),
-                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "employmentStatus"), 90)
+                    new UiComponents.ColumnSpec("Staff ID", n -> UiComponents.firstText(n, "staffNumber"), 115),
+                    new UiComponents.ColumnSpec("Full Name", n -> UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName"), 155),
+                    new UiComponents.ColumnSpec("Department", n -> UiComponents.firstText(n, "department"), 115),
+                    new UiComponents.ColumnSpec("Qualification", n -> UiComponents.firstText(n, "qualification"), 125),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "employmentStatus"), 85),
+                    new UiComponents.ColumnSpec("Portal Login", n -> n.path("portalAccountLinked").asBoolean(false) ? "✅ Linked" : "Not linked", 95)
             ), teachers, "No teachers registered yet.");
 
-            VBox listCard = UiComponents.glassCard("👨‍🏫 Teaching Staff", table);
+            Button portalBtn = new Button("🔑 Portal Login");
+            portalBtn.getStyleClass().add("btn-outline");
+            portalBtn.setOnAction(e -> {
+                JsonNode sel = table.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Teacher", "Click a teacher row in the table first to manage their portal login.");
+                    return;
+                }
+                String fullName = (UiComponents.firstText(sel, "firstName") + " " + UiComponents.firstText(sel, "lastName")).trim();
+                PortalAccountDialogHelper.open(
+                        api,
+                        "TEACHER",
+                        UiComponents.firstText(sel, "id"),
+                        fullName,
+                        UiComponents.firstText(sel, "staffNumber"),
+                        UiComponents.firstText(sel, "email"),
+                        () -> loadTeachersInto(host, searchField.getText())
+                );
+            });
+
+            javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            HBox toolbar = new HBox(8, searchField, searchBtn, spacer, portalBtn);
+            toolbar.setAlignment(Pos.CENTER_LEFT);
+
+            VBox listCard = UiComponents.glassCard("👨‍🏫 Teaching Staff", new VBox(10, toolbar, table));
             HBox.setHgrow(listCard, Priority.ALWAYS);
 
             TextField firstField = new TextField();
@@ -597,111 +681,143 @@ public class SchoolAdminPaneFactory {
     }
 
     public Node buildSupportView() {
-        VBox page = new VBox(14);
-        page.getChildren().add(UiComponents.heroBanner(
-                "Announcements & Support",
-                "Broadcast school-wide announcements or open a support ticket with the STAR PLATFORM team."
-        ));
+        StackPane host = new StackPane(UiComponents.loadingBox("Loading announcements & support ticket history..."));
+        loadSupportInto(host);
+        return host;
+    }
 
-        // Announcement Form
-        TextField annTitle = new TextField();
-        annTitle.setPromptText("e.g. Term 1 Mid-Term Exams Schedule");
-        TextArea annMsg = new TextArea();
-        annMsg.setPrefRowCount(4);
-        ComboBox<String> audienceBox = new ComboBox<>(FXCollections.observableArrayList("ALL", "TEACHERS", "STUDENTS"));
-        audienceBox.setValue("ALL");
-        audienceBox.setMaxWidth(Double.MAX_VALUE);
-        Label annFeedback = new Label();
-        Button sendAnnBtn = new Button("📢 Broadcast Announcement");
-        sendAnnBtn.getStyleClass().add("btn-primary");
-        sendAnnBtn.setOnAction(e -> {
-            if (annTitle.getText().isBlank() || annMsg.getText().isBlank()) {
-                annFeedback.getStyleClass().setAll("error-label");
-                annFeedback.setText("Title and message are required.");
-                return;
-            }
-            Map<String, Object> payload = Map.of(
-                    "title", annTitle.getText().trim(),
-                    "message", annMsg.getText().trim(),
-                    "targetAudience", audienceBox.getValue(),
-                    "notificationType", "ANNOUNCEMENT",
-                    "priority", "NORMAL"
-            );
-            sendAnnBtn.setDisable(true);
-            UiComponents.runAsync(() -> api.createAnnouncement(payload), ok -> {
-                sendAnnBtn.setDisable(false);
-                annTitle.clear();
-                annMsg.clear();
-                annFeedback.getStyleClass().setAll("success-label");
-                annFeedback.setText("Announcement published successfully!");
-            }, err -> {
-                sendAnnBtn.setDisable(false);
-                annFeedback.getStyleClass().setAll("error-label");
-                annFeedback.setText(err.getMessage());
+    private void loadSupportInto(StackPane host) {
+        record SupportBundle(List<JsonNode> notifications, List<JsonNode> tickets) {}
+
+        UiComponents.runAsync(() -> {
+            List<JsonNode> notices = UiComponents.extractList(api.listNotifications());
+            List<JsonNode> tickets = UiComponents.extractList(api.listSupportTickets());
+            return new SupportBundle(notices, tickets);
+        }, bundle -> {
+            VBox page = new VBox(14);
+            page.getChildren().add(UiComponents.heroBanner(
+                    "Announcements & Support",
+                    "Broadcast school-wide announcements, review sent notices, and track your school's support tickets."
+            ));
+
+            // Announcement Form
+            TextField annTitle = new TextField();
+            annTitle.setPromptText("e.g. Term 1 Mid-Term Exams Schedule");
+            TextArea annMsg = new TextArea();
+            annMsg.setPrefRowCount(3);
+            ComboBox<String> audienceBox = new ComboBox<>(FXCollections.observableArrayList("ALL", "TEACHERS", "STUDENTS"));
+            audienceBox.setValue("ALL");
+            audienceBox.setMaxWidth(Double.MAX_VALUE);
+            Label annFeedback = new Label();
+            Button sendAnnBtn = new Button("📢 Broadcast Announcement");
+            sendAnnBtn.getStyleClass().add("btn-primary");
+            sendAnnBtn.setOnAction(e -> {
+                if (annTitle.getText().isBlank() || annMsg.getText().isBlank()) {
+                    annFeedback.getStyleClass().setAll("error-label");
+                    annFeedback.setText("Title and message are required.");
+                    return;
+                }
+                Map<String, Object> payload = Map.of(
+                        "title", annTitle.getText().trim(),
+                        "message", annMsg.getText().trim(),
+                        "targetAudience", audienceBox.getValue(),
+                        "notificationType", "ANNOUNCEMENT",
+                        "priority", "NORMAL"
+                );
+                sendAnnBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.createAnnouncement(payload), ok -> {
+                    sendAnnBtn.setDisable(false);
+                    UiComponents.showInfo("Announcement Sent", "School announcement published successfully.");
+                    loadSupportInto(host);
+                }, err -> {
+                    sendAnnBtn.setDisable(false);
+                    annFeedback.getStyleClass().setAll("error-label");
+                    annFeedback.setText(err.getMessage());
+                });
             });
-        });
 
-        VBox annCard = UiComponents.glassCard("📢 School Announcement", new VBox(10,
-                UiComponents.formField("Title *", annTitle),
-                UiComponents.formField("Target Audience", audienceBox),
-                UiComponents.formField("Message *", annMsg),
-                annFeedback,
-                sendAnnBtn
-        ));
-        HBox.setHgrow(annCard, Priority.ALWAYS);
+            VBox annCard = UiComponents.glassCard("📢 School Announcement", new VBox(10,
+                    UiComponents.formField("Title *", annTitle),
+                    UiComponents.formField("Target Audience", audienceBox),
+                    UiComponents.formField("Message *", annMsg),
+                    annFeedback,
+                    sendAnnBtn
+            ));
+            HBox.setHgrow(annCard, Priority.ALWAYS);
 
-        // Support Ticket Form
-        TextField tSubject = new TextField();
-        tSubject.setPromptText("Brief summary of the issue");
-        ComboBox<String> tCat = new ComboBox<>(FXCollections.observableArrayList("TECHNICAL", "BILLING", "ACADEMIC", "GENERAL"));
-        tCat.setValue("TECHNICAL");
-        tCat.setMaxWidth(Double.MAX_VALUE);
-        ComboBox<String> tPrio = new ComboBox<>(FXCollections.observableArrayList("LOW", "MEDIUM", "HIGH"));
-        tPrio.setValue("MEDIUM");
-        tPrio.setMaxWidth(Double.MAX_VALUE);
-        TextArea tDesc = new TextArea();
-        tDesc.setPrefRowCount(4);
-        Label tFeedback = new Label();
-        Button sendTicketBtn = new Button("🎫 Submit Support Ticket");
-        sendTicketBtn.getStyleClass().add("btn-danger");
-        sendTicketBtn.setOnAction(e -> {
-            if (tSubject.getText().isBlank() || tDesc.getText().isBlank()) {
-                tFeedback.getStyleClass().setAll("error-label");
-                tFeedback.setText("Subject and description are required.");
-                return;
-            }
-            Map<String, Object> payload = Map.of(
-                    "subject", tSubject.getText().trim(),
-                    "category", tCat.getValue(),
-                    "priority", tPrio.getValue(),
-                    "description", tDesc.getText().trim()
-            );
-            sendTicketBtn.setDisable(true);
-            UiComponents.runAsync(() -> api.createSupportTicket(payload), created -> {
-                sendTicketBtn.setDisable(false);
-                tSubject.clear();
-                tDesc.clear();
-                tFeedback.getStyleClass().setAll("success-label");
-                tFeedback.setText("Ticket submitted: " + UiComponents.firstText(created, "referenceNumber"));
-            }, err -> {
-                sendTicketBtn.setDisable(false);
-                tFeedback.getStyleClass().setAll("error-label");
-                tFeedback.setText(err.getMessage());
+            // Support Ticket Form
+            TextField tSubject = new TextField();
+            tSubject.setPromptText("Brief summary of the issue");
+            ComboBox<String> tCat = new ComboBox<>(FXCollections.observableArrayList("TECHNICAL", "BILLING", "ACADEMIC", "GENERAL"));
+            tCat.setValue("TECHNICAL");
+            tCat.setMaxWidth(Double.MAX_VALUE);
+            ComboBox<String> tPrio = new ComboBox<>(FXCollections.observableArrayList("LOW", "MEDIUM", "HIGH"));
+            tPrio.setValue("MEDIUM");
+            tPrio.setMaxWidth(Double.MAX_VALUE);
+            TextArea tDesc = new TextArea();
+            tDesc.setPrefRowCount(3);
+            Label tFeedback = new Label();
+            Button sendTicketBtn = new Button("🎫 Submit Support Ticket");
+            sendTicketBtn.getStyleClass().add("btn-danger");
+            sendTicketBtn.setOnAction(e -> {
+                if (tSubject.getText().isBlank() || tDesc.getText().isBlank()) {
+                    tFeedback.getStyleClass().setAll("error-label");
+                    tFeedback.setText("Subject and description are required.");
+                    return;
+                }
+                Map<String, Object> payload = Map.of(
+                        "subject", tSubject.getText().trim(),
+                        "category", tCat.getValue(),
+                        "priority", tPrio.getValue(),
+                        "description", tDesc.getText().trim()
+                );
+                sendTicketBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.createSupportTicket(payload), created -> {
+                    sendTicketBtn.setDisable(false);
+                    UiComponents.showInfo("Ticket Submitted",
+                            "Reference: " + UiComponents.firstText(created, "referenceNumber"));
+                    loadSupportInto(host);
+                }, err -> {
+                    sendTicketBtn.setDisable(false);
+                    tFeedback.getStyleClass().setAll("error-label");
+                    tFeedback.setText(err.getMessage());
+                });
             });
-        });
 
-        VBox ticketCard = UiComponents.glassCard("🎧 Open Support Ticket", new VBox(10,
-                UiComponents.formField("Subject *", tSubject),
-                UiComponents.formField("Category", tCat),
-                UiComponents.formField("Priority", tPrio),
-                UiComponents.formField("Description *", tDesc),
-                tFeedback,
-                sendTicketBtn
-        ));
-        HBox.setHgrow(ticketCard, Priority.ALWAYS);
+            VBox ticketCard = UiComponents.glassCard("🎧 Open Support Ticket", new VBox(10,
+                    UiComponents.formField("Subject *", tSubject),
+                    UiComponents.formField("Category", tCat),
+                    UiComponents.formField("Priority", tPrio),
+                    UiComponents.formField("Description *", tDesc),
+                    tFeedback,
+                    sendTicketBtn
+            ));
+            HBox.setHgrow(ticketCard, Priority.ALWAYS);
 
-        page.getChildren().add(new HBox(14, annCard, ticketCard));
-        return page;
+            TableView<JsonNode> noticesTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Title", n -> UiComponents.firstText(n, "title"), 170),
+                    new UiComponents.ColumnSpec("Audience", n -> UiComponents.firstText(n, "targetAudience"), 95),
+                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 85),
+                    new UiComponents.ColumnSpec("Message", n -> UiComponents.firstText(n, "message"), 240),
+                    new UiComponents.ColumnSpec("Sent At", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "createdAt")), 140)
+            ), bundle.notifications(), "No announcements sent yet.");
+
+            TableView<JsonNode> ticketsTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Reference", n -> UiComponents.firstText(n, "referenceNumber"), 120),
+                    new UiComponents.ColumnSpec("Subject", n -> UiComponents.firstText(n, "subject"), 190),
+                    new UiComponents.ColumnSpec("Category", n -> UiComponents.firstText(n, "category"), 100),
+                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 85),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100),
+                    new UiComponents.ColumnSpec("Resolution", n -> UiComponents.firstText(n, "resolutionNotes"), 170)
+            ), bundle.tickets(), "No support tickets submitted yet.");
+
+            page.getChildren().addAll(
+                    new HBox(14, annCard, ticketCard),
+                    UiComponents.glassCard("📋 Sent Announcements (" + bundle.notifications().size() + ")", noticesTable),
+                    UiComponents.glassCard("🎫 School Support Ticket History (" + bundle.tickets().size() + ")", ticketsTable)
+            );
+            host.getChildren().setAll(page);
+        }, ex -> host.getChildren().setAll(errorCard("Unable to load notices and support history", ex)));
     }
 
     private Node errorCard(String title, Throwable ex) {

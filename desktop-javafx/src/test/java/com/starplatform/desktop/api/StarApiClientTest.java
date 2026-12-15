@@ -1,6 +1,8 @@
 package com.starplatform.desktop.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.starplatform.desktop.ui.UiComponents;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,25 +11,31 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StarApiClientTest {
 
+    private final ObjectMapper mapper = new ObjectMapper();
     private HttpServer server;
     private StarApiClient client;
     private final AtomicReference<String> lastAuthHeader = new AtomicReference<>();
+    private final AtomicReference<String> lastMethod = new AtomicReference<>();
+    private final AtomicReference<String> lastAcceptHeader = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws IOException {
         server = HttpServer.create(new InetSocketAddress(0), 0);
 
         server.createContext("/api/v1/auth/login", exchange -> respond(exchange, 200, """
-                {"success":true,"message":"Login successful","data":{"accessToken":"jwt-test-123","user":{"firstName":"Admin","superAdmin":false,"institution":{"name":"T & T Junior School"}}}}
+                {"success":true,"message":"Login successful","data":{"accessToken":"jwt-test-123","user":{"firstName":"Admin","superAdmin":false,"roles":["SCHOOL_ADMIN"],"institution":{"name":"T & T Junior School"}}}}
                 """));
 
         server.createContext("/api/v1/school/dashboard", exchange -> {
@@ -39,16 +47,87 @@ class StarApiClientTest {
 
         server.createContext("/api/v1/super-admin/institutions", exchange -> {
             lastAuthHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            respond(exchange, 200, """
-                    {"success":true,"data":{"items":[{"id":"inst-1","institutionCode":"KSA","institutionName":"Kampala Star Academy","status":"ACTIVE"}]}}
-                    """);
+            lastMethod.set(exchange.getRequestMethod());
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/suspend")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"id":"inst-1","status":"SUSPENDED"}}
+                        """);
+            } else if (path.endsWith("/activate")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"id":"inst-1","status":"ACTIVE"}}
+                        """);
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"items":[{"id":"inst-1","institutionCode":"KSA","institutionName":"Kampala Star Academy","status":"ACTIVE"}],"pagination":{"page":0,"size":25,"totalElements":1,"totalPages":1}}}
+                        """);
+            }
+        });
+
+        server.createContext("/api/v1/support/tickets", exchange -> {
+            lastMethod.set(exchange.getRequestMethod());
+            if (exchange.getRequestURI().getPath().endsWith("/status")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"id":"tkt-1","referenceNumber":"STAR-TKT-001","status":"RESOLVED","resolutionNotes":"Done"}}
+                        """);
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":[{"id":"tkt-1","referenceNumber":"STAR-TKT-001","subject":"Need help","status":"OPEN"}]}
+                        """);
+            }
         });
 
         server.createContext("/api/v1/students", exchange -> {
             lastAuthHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            respond(exchange, 201, """
-                    {"success":true,"data":{"id":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Namukasa"}}
-                    """);
+            lastMethod.set(exchange.getRequestMethod());
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/portal-account")) {
+                if ("GET".equals(exchange.getRequestMethod())) {
+                    respond(exchange, 200, """
+                            {"success":true,"data":{"linked":false}}
+                            """);
+                } else {
+                    respond(exchange, 201, """
+                            {"success":true,"data":{"userId":"usr-stu-1","username":"KSA-2026-0001","roleName":"STUDENT","temporaryPassword":"Star#99Temp","generatedPassword":true}}
+                            """);
+                }
+            } else if (path.endsWith("/portal-account/reset-password")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"userId":"usr-stu-1","username":"KSA-2026-0001","temporaryPassword":"Reset#2026!","generatedPassword":true}}
+                        """);
+            } else if (path.endsWith("/portal-account/status")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"linked":true,"accountStatus":"SUSPENDED","membershipStatus":"SUSPENDED"}}
+                        """);
+            } else {
+                respond(exchange, 201, """
+                        {"success":true,"data":{"id":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Namukasa","portalAccountLinked":true}}
+                        """);
+            }
+        });
+
+        server.createContext("/api/v1/teachers", exchange -> {
+            lastMethod.set(exchange.getRequestMethod());
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/portal-account")) {
+                if ("GET".equals(exchange.getRequestMethod())) {
+                    respond(exchange, 200, """
+                            {"success":true,"data":{"linked":true,"username":"KSA-TEA-001","roleName":"TEACHER","accountStatus":"ACTIVE","membershipStatus":"ACTIVE"}}
+                            """);
+                } else {
+                    respond(exchange, 201, """
+                            {"success":true,"data":{"userId":"usr-tea-1","username":"KSA-TEA-001","roleName":"TEACHER","temporaryPassword":"Tea#2026!","generatedPassword":true}}
+                            """);
+                }
+            } else if (path.endsWith("/portal-account/status")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"linked":true,"accountStatus":"ACTIVE","membershipStatus":"ACTIVE"}}
+                        """);
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"items":[],"pagination":{"totalElements":0}}}
+                        """);
+            }
         });
 
         server.createContext("/api/v1/finance/summary", exchange -> {
@@ -56,6 +135,58 @@ class StarApiClientTest {
             respond(exchange, 200, """
                     {"success":true,"data":{"currencyCode":"UGX","totalIncome":4500000,"pendingFees":500000,"totalExpenses":1200000,"netBalance":3300000}}
                     """);
+        });
+
+        server.createContext("/api/v1/portal/teacher/me", exchange -> {
+            lastMethod.set(exchange.getRequestMethod());
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/attendance/sessions")) {
+                respond(exchange, 201, """
+                        {"success":true,"data":{"id":"sess-1","sessionType":"SUBJECT","status":"OPEN"}}
+                        """);
+            } else if (path.endsWith("/records")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"sessionId":"sess-1","totalStudents":1,"presentCount":1,"absentCount":0}}
+                        """);
+            } else if (path.endsWith("/marks")) {
+                respond(exchange, 201, """
+                        {"success":true,"data":{"id":"mark-1","marksObtained":88.5,"maximumMarks":100}}
+                        """);
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"teacher":{"staffNumber":"KSA-TEA-001"},"assignments":[{"id":"a-1","unitName":"S1-A"}],"students":[],"attendanceSessions":[],"classPerformance":[]}}
+                        """);
+            }
+        });
+
+        server.createContext("/api/v1/portal/student/me", exchange -> {
+            lastAcceptHeader.set(exchange.getRequestHeaders().getFirst("Accept"));
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/report-card/pdf")) {
+                byte[] pdf = "%PDF-1.4\nSTAR-REPORT".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/pdf");
+                exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"KSA-2026-0001-report.pdf\"");
+                exchange.sendResponseHeaders(200, pdf.length);
+                exchange.getResponseBody().write(pdf);
+                exchange.close();
+            } else if (path.endsWith("/receipt/pdf")) {
+                if (path.contains("forbidden-pay")) {
+                    respond(exchange, 403, """
+                            {"success":false,"code":"FORBIDDEN","message":"Cannot download another student's receipt"}
+                            """);
+                } else {
+                    byte[] pdf = "%PDF-1.4\nSTAR-RECEIPT".getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/pdf");
+                    exchange.getResponseHeaders().add("Content-Disposition", "inline; filename=\"receipt-100.pdf\"");
+                    exchange.sendResponseHeaders(200, pdf.length);
+                    exchange.getResponseBody().write(pdf);
+                    exchange.close();
+                }
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"student":{"admissionNumber":"KSA-2026-0004"},"enrollments":[],"results":[],"attendance":{"attendancePercentage":95},"finance":{"currencyCode":"UGX","totalBalance":0},"library":{"activeLoansCount":1}}}
+                        """);
+            }
         });
 
         server.createContext("/api/v1/auth/logout", exchange -> respond(exchange, 200, "{\"success\":true}"));
@@ -85,11 +216,24 @@ class StarApiClientTest {
     }
 
     @Test
-    void supportsInstitutionsStudentsAndFinanceEndpoints() throws Exception {
+    void supportsInstitutionsStudentsFinanceAndPatchStatusEndpoints() throws Exception {
         client.login("admin@ttjs.ac.ug", "StrongPass#2026");
 
         JsonNode institutions = client.listInstitutions("Kampala", 25);
         assertEquals("KSA", institutions.path("items").get(0).path("institutionCode").asText());
+        assertEquals(1L, UiComponents.extractTotalCount(institutions));
+
+        JsonNode suspended = client.suspendInstitution("inst-1", "Overdue invoice");
+        assertEquals("PATCH", lastMethod.get());
+        assertEquals("SUSPENDED", suspended.path("status").asText());
+
+        JsonNode activated = client.activateInstitution("inst-1");
+        assertEquals("PATCH", lastMethod.get());
+        assertEquals("ACTIVE", activated.path("status").asText());
+
+        JsonNode updatedTicket = client.updateSupportTicketStatus("tkt-1", "RESOLVED", "Done");
+        assertEquals("PATCH", lastMethod.get());
+        assertEquals("RESOLVED", updatedTicket.path("status").asText());
 
         JsonNode createdStudent = client.createStudent(Map.of("firstName", "Grace", "lastName", "Namukasa"));
         assertEquals("KSA-2026-0001", createdStudent.path("admissionNumber").asText());
@@ -97,6 +241,75 @@ class StarApiClientTest {
         JsonNode finance = client.getFinanceSummary();
         assertEquals("UGX", finance.path("currencyCode").asText());
         assertEquals(4500000, finance.path("totalIncome").asInt());
+    }
+
+    @Test
+    void supportsTeacherAndStudentPortalAccountProvisioningLifecycle() throws Exception {
+        client.login("admin@ttjs.ac.ug", "StrongPass#2026");
+
+        JsonNode unlinked = client.getStudentPortalAccount("stu-1");
+        assertFalse(unlinked.path("linked").asBoolean());
+
+        JsonNode provisioned = client.provisionStudentPortalAccount("stu-1", Map.of("username", "KSA-2026-0001"));
+        assertEquals("Star#99Temp", provisioned.path("temporaryPassword").asText());
+        assertTrue(provisioned.path("generatedPassword").asBoolean());
+
+        JsonNode reset = client.resetStudentPortalPassword("stu-1", Map.of());
+        assertEquals("Reset#2026!", reset.path("temporaryPassword").asText());
+
+        JsonNode suspended = client.updateStudentPortalAccountStatus("stu-1", "SUSPENDED");
+        assertEquals("PATCH", lastMethod.get());
+        assertEquals("SUSPENDED", suspended.path("accountStatus").asText());
+
+        JsonNode teacherStatus = client.getTeacherPortalAccount("tea-1");
+        assertTrue(teacherStatus.path("linked").asBoolean());
+        assertEquals("TEACHER", teacherStatus.path("roleName").asText());
+    }
+
+    @Test
+    void supportsTeacherAndStudentLivePortalsAndPdfDownloads() throws Exception {
+        client.login("teacher@ttjs.ac.ug", "StrongPass#2026");
+
+        JsonNode teacherOverview = client.getTeacherPortalOverview();
+        assertEquals("KSA-TEA-001", teacherOverview.path("teacher").path("staffNumber").asText());
+
+        JsonNode session = client.createTeacherAttendanceSession(Map.of("academicUnitId", "u-1", "sessionDate", "2026-12-15"));
+        assertEquals("sess-1", session.path("id").asText());
+
+        JsonNode summary = client.submitTeacherAttendanceRecords("sess-1",
+                Map.of("entries", List.of(Map.of("studentId", "stu-1", "status", "PRESENT")), "markSessionCompleted", true));
+        assertEquals(1, summary.path("presentCount").asInt());
+
+        JsonNode marks = client.enterTeacherMarks(Map.of("enrollmentId", "enr-1", "assessmentComponentId", "c-1", "marksObtained", 88.5));
+        assertEquals(88.5, marks.path("marksObtained").asDouble(), 0.01);
+
+        JsonNode studentOverview = client.getStudentPortalOverview();
+        assertEquals("KSA-2026-0004", studentOverview.path("student").path("admissionNumber").asText());
+
+        StarApiClient.PdfDocument reportPdf = client.downloadOwnReportCardPdf(null, null);
+        assertEquals("KSA-2026-0001-report.pdf", reportPdf.filename());
+        assertArrayEquals("%PDF-1.4\nSTAR-REPORT".getBytes(StandardCharsets.UTF_8), reportPdf.bytes());
+        assertTrue(lastAcceptHeader.get().contains("application/pdf"));
+        assertTrue(lastAcceptHeader.get().contains("application/json"));
+
+        StarApiClient.PdfDocument receiptPdf = client.downloadOwnPaymentReceiptPdf("pay-100");
+        assertEquals("receipt-100.pdf", receiptPdf.filename());
+
+        IOException forbiddenEx = assertThrows(IOException.class,
+                () -> client.downloadOwnPaymentReceiptPdf("forbidden-pay"));
+        assertTrue(forbiddenEx.getMessage().contains("another student's receipt"));
+    }
+
+    @Test
+    void resolvesPrimaryRoleConsistentlyAcrossAllSupportedRoles() throws Exception {
+        assertEquals("SUPER_ADMIN", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":true,\"roles\":[\"SCHOOL_ADMIN\"]}")));
+        assertEquals("SUPER_ADMIN", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"SUPER_ADMIN\"]}")));
+        assertEquals("SCHOOL_ADMIN", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"SCHOOL_ADMIN\"]}")));
+        assertEquals("TEACHER", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"TEACHER\"]}")));
+        assertEquals("TEACHER", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"LECTURER\"]}")));
+        assertEquals("TEACHER", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"INSTRUCTOR\"]}")));
+        assertEquals("ACCOUNTANT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"ACCOUNTANT\"]}")));
+        assertEquals("STUDENT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"STUDENT\"]}")));
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {
