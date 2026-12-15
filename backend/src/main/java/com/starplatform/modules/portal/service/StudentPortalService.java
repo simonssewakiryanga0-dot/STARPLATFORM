@@ -433,6 +433,16 @@ public class StudentPortalService {
         return new GeneratedDocument(pdf, "fee-receipt-" + safeReceipt + ".pdf");
     }
 
+    @Transactional(readOnly = true)
+    public String getOwnPhotoStorageKey(StarPrincipal principal) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        Student student = resolveStudent(institutionId, principal.userId());
+        if (student.getProfileImageKey() == null || student.getProfileImageKey().isBlank()) {
+            throw new ResourceNotFoundException("STUDENT_PHOTO_NOT_FOUND", "Student photo has not been uploaded");
+        }
+        return student.getProfileImageKey();
+    }
+
     private Student resolveStudent(UUID institutionId, UUID userId) {
         return studentRepository.findByUserIdAndInstitutionId(userId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException(

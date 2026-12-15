@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Linking,
   RefreshControl,
   SafeAreaView,
@@ -15,6 +16,7 @@ import {
   AuthResponseData,
   StudentPortalOverviewDto,
   fetchStudentPortalOverview,
+  getStudentOwnPhotoUrl,
   getStudentPaymentReceiptPdfUrl,
   getStudentReportCardPdfUrl,
 } from "../api/starApi";
@@ -62,6 +64,7 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const loadOverview = useCallback(
     async (isRefresh = false) => {
@@ -74,6 +77,7 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
       try {
         const data = await fetchStudentPortalOverview(session.accessToken);
         setOverview(data);
+        setPhotoFailed(false);
       } catch (err: unknown) {
         setError(
           err instanceof Error
@@ -145,21 +149,41 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
   const currency = overview?.finance?.currencyCode || "UGX";
   const feeBalance = Number(overview?.finance?.totalBalance ?? 0);
   const activeLoans = Number(overview?.library?.activeLoansCount ?? 0);
+  const studentInitials = (
+    `${(overview?.student?.firstName || session.user.firstName || "").charAt(0)}${(overview?.student?.lastName || session.user.lastName || "").charAt(0)}`
+  ).toUpperCase() || "ST";
+  const hasStudentPhoto = Boolean(overview?.student?.profileImageKey) && !photoFailed;
 
   return (
     <SafeAreaView style={styles.safeArea}>
       {/* Top Royal Blue Header */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.schoolName} numberOfLines={1}>
-            {schoolName}
-          </Text>
-          <Text style={styles.userTitle} numberOfLines={1}>
-            {studentName}
-          </Text>
-          <Text style={styles.userMeta} numberOfLines={1}>
-            Adm No.: {admissionNumber} • {activeClassLabel}
-          </Text>
+        <View style={styles.headerIdentity}>
+          {hasStudentPhoto ? (
+            <Image
+              source={{
+                uri: getStudentOwnPhotoUrl(),
+                headers: { Authorization: `Bearer ${session.accessToken}` },
+              }}
+              style={styles.studentAvatar}
+              onError={() => setPhotoFailed(true)}
+            />
+          ) : (
+            <View style={styles.studentAvatarFallback}>
+              <Text style={styles.studentAvatarText}>{studentInitials}</Text>
+            </View>
+          )}
+          <View style={styles.headerLeft}>
+            <Text style={styles.schoolName} numberOfLines={1}>
+              {schoolName}
+            </Text>
+            <Text style={styles.userTitle} numberOfLines={1}>
+              {studentName}
+            </Text>
+            <Text style={styles.userMeta} numberOfLines={1}>
+              Adm No.: {admissionNumber} • {activeClassLabel}
+            </Text>
+          </View>
         </View>
         <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
           <Text style={styles.logoutBtnText}>Logout</Text>
@@ -505,6 +529,35 @@ const styles = StyleSheet.create({
   headerLeft: {
     flex: 1,
     paddingRight: 12,
+  },
+  headerIdentity: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  studentAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.7)",
+    backgroundColor: "#0d47a1",
+  },
+  studentAvatarFallback: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.7)",
+    backgroundColor: "#0d47a1",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  studentAvatarText: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "900",
   },
   schoolName: {
     color: "#90caf9",

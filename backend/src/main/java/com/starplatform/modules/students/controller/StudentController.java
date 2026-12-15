@@ -15,12 +15,14 @@ import com.starplatform.security.TenantGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -122,7 +124,7 @@ public class StudentController {
 
     @PostMapping(value = "/students/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('student.update')")
-    @Operation(summary = "Upload student profile photo")
+    @Operation(summary = "Upload or replace student profile photo (JPG, PNG, WebP up to 2 MB)")
     public ResponseEntity<ApiResponse<StudentDto>> uploadPhoto(
             @AuthenticationPrincipal StarPrincipal principal,
             @PathVariable UUID id,
@@ -132,6 +134,34 @@ public class StudentController {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Student photo uploaded",
                 studentService.uploadPhoto(institutionId, id, file, principal.userId())
+        ));
+    }
+
+    @GetMapping("/students/{id}/photo")
+    @PreAuthorize("hasAuthority('student.read')")
+    @Operation(summary = "Download authorized student profile photo")
+    public ResponseEntity<Resource> getPhoto(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID id
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        StudentService.PhotoResource photo = studentService.loadPhotoResource(institutionId, id);
+        return ResponseEntity.ok()
+                .contentType(photo.mediaType())
+                .body(photo.resource());
+    }
+
+    @DeleteMapping("/students/{id}/photo")
+    @PreAuthorize("hasAuthority('student.update')")
+    @Operation(summary = "Remove student profile photo")
+    public ResponseEntity<ApiResponse<StudentDto>> deletePhoto(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID id
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Student photo removed",
+                studentService.deletePhoto(institutionId, id, principal.userId())
         ));
     }
 

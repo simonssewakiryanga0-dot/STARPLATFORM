@@ -3,6 +3,13 @@ import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { mountPortalAccountPanel } from "../components/portalAccountPanel.js";
+import {
+    MAX_AVATAR_BYTES,
+    fetchAuthorizedBlobUrl,
+    formatFileSize,
+    getInitials,
+    validatePhotoFile
+} from "../core/mediaHelper.js";
 
 /**
  * Exact backend Student.Status enum values (Student.java).
@@ -329,6 +336,30 @@ export async function renderStudentsView() {
                         </div>
                     </div>
 
+                    <div class="glass-card" id="stu-photo-card" style="margin-bottom:18px;">
+                        <div class="card-header">
+                            <h3>📷 Student Photo</h3>
+                            <span class="badge badge-info" id="stu-photo-status-badge">No photo</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="stu-photo-layout">
+                                <div class="stu-photo-current" id="stu-photo-current-box"></div>
+                                <form id="stu-photo-form" class="stu-photo-form" novalidate>
+                                    <div class="form-group">
+                                        <label class="form-label" for="stu-photo-file">Upload or Replace Photo (JPG, PNG, WebP — max 2 MB)</label>
+                                        <input class="form-control" type="file" id="stu-photo-file" name="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+                                    </div>
+                                    <div id="stu-photo-preview-wrap" class="stu-photo-preview-wrap" style="display:none;"></div>
+                                    <div class="settings-form-actions" style="margin-top:10px;">
+                                        <button type="submit" class="btn btn-primary btn-sm" id="stu-photo-upload-btn">📤 Save Student Photo</button>
+                                        <button type="button" class="btn btn-outline btn-sm" id="stu-photo-cancel-btn">Cancel</button>
+                                        <button type="button" class="btn btn-danger btn-sm" id="stu-photo-remove-btn" style="display:none;">🗑️ Remove Photo</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
                     <div id="stu-portal-account-card" style="margin-bottom:18px;"></div>
 
                     <div class="grid-2" style="margin-bottom:18px;">
@@ -465,7 +496,9 @@ function bindStudentsView(root) {
         selectedStudentId: null,
         selectedStudent: null,
         selectedEnrollments: [],
-        searchTimer: null
+        searchTimer: null,
+        photoBlobCache: new Map(),
+        pendingPhotoPreviewUrl: null
     };
 
     const bannerArea = root.querySelector("#stu-banner-area");
@@ -506,6 +539,14 @@ function bindStudentsView(root) {
     const profileContent = root.querySelector("#stu-profile-content");
     const profileStatusBadge = root.querySelector("#stu-profile-status-badge");
     const profileDetailsBody = root.querySelector("#stu-profile-details-body");
+    const photoStatusBadge = root.querySelector("#stu-photo-status-badge");
+    const photoCurrentBox = root.querySelector("#stu-photo-current-box");
+    const photoForm = root.querySelector("#stu-photo-form");
+    const photoFileInput = root.querySelector("#stu-photo-file");
+    const photoPreviewWrap = root.querySelector("#stu-photo-preview-wrap");
+    const photoUploadBtn = root.querySelector("#stu-photo-upload-btn");
+    const photoCancelBtn = root.querySelector("#stu-photo-cancel-btn");
+    const photoRemoveBtn = root.querySelector("#stu-photo-remove-btn");
 
     // Status form
     const statusForm = root.querySelector("#stu-status-form");
@@ -619,6 +660,65 @@ function bindStudentsView(root) {
         kpiOther.textContent = String(otherCount);
     }
 
+    function renderAvatarMarkup(student, sizeClass = "stu-avatar-sm") {
+        const initials = getInitials(student?.firstName, student?.lastName, "ST");
+        const cached = student?.profileImageKey ? state.photoBlobCache.get(student.id) : null;
+        if (cached) {
+            return `<img src="${cached}" alt="${escapeHtml(fullName(student))}" class="stu-avatar ${sizeClass}" data-stu-avatar-id="${escapeHtml(student.id)}">`;
+        }
+        return `<span class="stu-avatar stu-avatar-fallback ${sizeClass}" data-stu-avatar-id="${escapeHtml(student?.id || "")}" aria-hidden="true">${escapeHtml(initials)}</span>`;
+    }
+
+    async function hydrateVisibleStudentAvatars(students) {
+        const targets = (students || []).filter((s) => s?.profileImageKey);
+        await Promise.all(targets.map(async (s) => {
+            if (!state.photoBlobCache.has(s.id)) {
+                const url = await fetchAuthorizedBlobUrl(`/students/${encodeURIComponent(s.id)}/photo`);
+                if (url) state.photoBlobCache.set(s.id, url);
+            }
+            const blobUrl = state.photoBlobCache.get(s.id);
+            if (!blobUrl) return;
+            root.querySelectorAll(`[data-stu-avatar-id="${CSS.escape(s.id)}"]`).forEach((el) => {
+                if (el.tagName === "IMG") {
+                    el.src = blobUrl;
+                } else {
+                    const img = document.createElement("img");
+                    img.src = blobUrl;
+                    img.alt = fullName(s);
+                    img.className = el.className.replace("stu-avatar-fallback", "").trim();
+                    img.dataset.stuAvatarId = s.id;
+                    el.replaceWith(img);
+                }
+            });
+        }));
+    }
+
+    function clearPendingPhotoPreview() {
+        if (state.pendingPhotoPreviewUrl) {
+            URL.revokeObjectURL(state.pendingPhotoPreviewUrl);
+            state.pendingPhotoPreviewUrl = null;
+        }
+        photoPreviewWrap.style.display = "none";
+        photoPreviewWrap.innerHTML = "";
+        if (photoForm) photoForm.reset();
+    }
+
+    function renderStudentPhotoPanel(student) {
+        clearPendingPhotoPreview();
+        const hasPhoto = Boolean(student?.profileImageKey);
+        photoStatusBadge.textContent = hasPhoto ? "Photo uploaded" : "Fallback avatar";
+        photoRemoveBtn.style.display = hasPhoto ? "inline-flex" : "none";
+        photoCurrentBox.innerHTML = `
+            ${renderAvatarMarkup(student, "stu-avatar-lg")}
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:6px;text-align:center;">
+                ${hasPhoto ? "Active student photo" : "No photo uploaded yet"}
+            </div>
+        `;
+        if (hasPhoto) {
+            hydrateVisibleStudentAvatars([student]);
+        }
+    }
+
     function renderDirectoryTable() {
         const yearFilterVal = filterYear.value;
         const classFilterVal = filterClass.value;
@@ -687,8 +787,13 @@ function bindStudentsView(root) {
                                 <tr>
                                     <td><strong>${escapeHtml(s.admissionNumber)}</strong></td>
                                     <td>
-                                        <strong>${escapeHtml(fullName(s))}</strong>
-                                        ${s.email ? `<div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(s.email)}</div>` : ""}
+                                        <div class="stu-name-cell">
+                                            ${renderAvatarMarkup(s, "stu-avatar-sm")}
+                                            <div>
+                                                <strong>${escapeHtml(fullName(s))}</strong>
+                                                ${s.email ? `<div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(s.email)}</div>` : ""}
+                                            </div>
+                                        </div>
                                     </td>
                                     <td>${escapeHtml(s.gender || "-")}</td>
                                     <td>${classCell}</td>
@@ -725,6 +830,8 @@ function bindStudentsView(root) {
                 }
             });
         });
+
+        hydrateVisibleStudentAvatars(visible);
     }
 
     function checkDuplicateEnrollmentGuard() {
@@ -767,6 +874,13 @@ function bindStudentsView(root) {
             : "Not currently enrolled in any class";
 
         profileDetailsBody.innerHTML = `
+            <div class="stu-profile-header-strip">
+                ${renderAvatarMarkup(s, "stu-avatar-lg")}
+                <div>
+                    <div style="font-size:1.05rem;font-weight:800;color:var(--royal-blue-900);">${escapeHtml(fullName(s))}</div>
+                    <div style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(s.admissionNumber)} &bull; ${escapeHtml(currentClassDisplay)}</div>
+                </div>
+            </div>
             <div class="students-detail-grid">
                 <div><strong>Full Name:</strong><br>${escapeHtml(fullName(s))}</div>
                 <div><strong>Admission No.:</strong><br>${escapeHtml(s.admissionNumber)}</div>
@@ -833,6 +947,7 @@ function bindStudentsView(root) {
         }
 
         checkDuplicateEnrollmentGuard();
+        renderStudentPhotoPanel(s);
 
         mountPortalAccountPanel({
             container: root.querySelector("#stu-portal-account-card"),
@@ -1138,6 +1253,113 @@ function bindStudentsView(root) {
             enrollSubmitBtn.disabled = false;
             enrollSubmitBtn.textContent = "🏫 Enroll Student";
             checkDuplicateEnrollmentGuard();
+        }
+    });
+
+    // Student Photo Preview, Upload / Replace & Remove (Phase 2)
+    photoFileInput.addEventListener("change", () => {
+        if (state.pendingPhotoPreviewUrl) {
+            URL.revokeObjectURL(state.pendingPhotoPreviewUrl);
+            state.pendingPhotoPreviewUrl = null;
+        }
+        const file = photoFileInput.files?.[0];
+        if (!file) {
+            photoPreviewWrap.style.display = "none";
+            photoPreviewWrap.innerHTML = "";
+            return;
+        }
+        const err = validatePhotoFile(file, MAX_AVATAR_BYTES);
+        if (err) {
+            showBanner("error", err);
+            photoPreviewWrap.style.display = "none";
+            photoPreviewWrap.innerHTML = "";
+            return;
+        }
+        showBanner("", "");
+        state.pendingPhotoPreviewUrl = URL.createObjectURL(file);
+        photoPreviewWrap.style.display = "flex";
+        photoPreviewWrap.innerHTML = `
+            <img src="${state.pendingPhotoPreviewUrl}" alt="New student photo preview" class="stu-avatar stu-avatar-lg">
+            <div>
+                <div style="font-weight:700;font-size:0.84rem;color:var(--royal-blue-900);">Ready to upload</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(file.name)} (${escapeHtml(formatFileSize(file.size))})</div>
+            </div>
+        `;
+    });
+
+    photoCancelBtn.addEventListener("click", () => {
+        clearPendingPhotoPreview();
+        showBanner("", "");
+    });
+
+    photoForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!state.selectedStudentId) return;
+        const file = photoFileInput.files?.[0];
+        const validationErr = validatePhotoFile(file, MAX_AVATAR_BYTES);
+        if (validationErr) {
+            showBanner("error", validationErr);
+            return;
+        }
+        const fd = new FormData();
+        fd.append("file", file);
+
+        photoUploadBtn.disabled = true;
+        photoUploadBtn.textContent = "⏳ Uploading...";
+        try {
+            const res = await apiRequest(`/students/${encodeURIComponent(state.selectedStudentId)}/photo`, {
+                method: "POST",
+                body: fd
+            });
+            const prevCached = state.photoBlobCache.get(state.selectedStudentId);
+            if (prevCached) {
+                URL.revokeObjectURL(prevCached);
+                state.photoBlobCache.delete(state.selectedStudentId);
+            }
+            state.selectedStudent = res.data;
+            state.studentMap.set(state.selectedStudentId, res.data);
+            clearPendingPhotoPreview();
+            showBanner("success", `Photo updated for ${fullName(res.data)}.`);
+            showToast("Student photo saved!", "success");
+            renderSelectedStudentProfile();
+            await loadStudentsPage(state.page);
+        } catch (err) {
+            showBanner("error", `Student photo upload failed: ${err.message}`);
+            showToast(err.message, "error");
+        } finally {
+            photoUploadBtn.disabled = false;
+            photoUploadBtn.textContent = "📤 Save Student Photo";
+        }
+    });
+
+    photoRemoveBtn.addEventListener("click", async () => {
+        if (!state.selectedStudentId || !state.selectedStudent) return;
+        if (!confirm(`Remove the profile photo for ${fullName(state.selectedStudent)}?`)) {
+            return;
+        }
+        photoRemoveBtn.disabled = true;
+        photoRemoveBtn.textContent = "⏳ Removing...";
+        try {
+            const res = await apiRequest(`/students/${encodeURIComponent(state.selectedStudentId)}/photo`, {
+                method: "DELETE"
+            });
+            const prevCached = state.photoBlobCache.get(state.selectedStudentId);
+            if (prevCached) {
+                URL.revokeObjectURL(prevCached);
+                state.photoBlobCache.delete(state.selectedStudentId);
+            }
+            state.selectedStudent = res.data;
+            state.studentMap.set(state.selectedStudentId, res.data);
+            showBanner("success", `Photo removed for ${fullName(res.data)}.`);
+            showToast("Student photo removed!", "success");
+            renderSelectedStudentProfile();
+            await loadStudentsPage(state.page);
+        } catch (err) {
+            showBanner("error", `Failed to remove photo: ${err.message}`);
+            showToast(err.message, "error");
+        } finally {
+            photoRemoveBtn.disabled = false;
+            photoRemoveBtn.textContent = "🗑️ Remove Photo";
         }
     });
 

@@ -2,6 +2,7 @@ import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -121,9 +122,14 @@ export async function renderStudentPortal(initialTab = "overview") {
     return {
         html: `
             <section class="hero-banner">
-                <div>
-                    <h2 id="sp-hero-title">Student Portal — ${escapeHtml(user?.firstName || "")} ${escapeHtml(user?.lastName || "")}</h2>
-                    <p id="sp-hero-sub">${escapeHtml(school.name)} &bull; Personal academic, attendance, finance &amp; library records.</p>
+                <div class="stu-hero-identity">
+                    <div id="sp-hero-avatar-slot">
+                        <span class="stu-avatar stu-avatar-fallback stu-avatar-hero">${escapeHtml(getInitials(user?.firstName, user?.lastName, "ST"))}</span>
+                    </div>
+                    <div>
+                        <h2 id="sp-hero-title">Student Portal — ${escapeHtml(user?.firstName || "")} ${escapeHtml(user?.lastName || "")}</h2>
+                        <p id="sp-hero-sub">${escapeHtml(school.name)} &bull; Personal academic, attendance, finance &amp; library records.</p>
+                    </div>
                 </div>
                 <button type="button" class="btn btn-ghost" id="sp-refresh-btn">🔄 Refresh</button>
             </section>
@@ -310,7 +316,8 @@ function initStudentPortalController(root, initialTab) {
     const state = {
         activeTab: initialTab,
         overview: null,
-        isBusy: false
+        isBusy: false,
+        photoBlobUrl: null
     };
 
     const bannerArea = root.querySelector("#sp-banner-area");
@@ -355,6 +362,31 @@ function initStudentPortalController(root, initialTab) {
     const catalogContainer = root.querySelector("#sp-catalog-container");
 
     const profileContainer = root.querySelector("#sp-profile-container");
+    const heroAvatarSlot = root.querySelector("#sp-hero-avatar-slot");
+
+    async function hydrateOwnStudentPhoto() {
+        const st = state.overview?.student;
+        if (!st) return;
+        const initials = getInitials(st.firstName, st.lastName, "ST");
+        if (state.photoBlobUrl) {
+            URL.revokeObjectURL(state.photoBlobUrl);
+            state.photoBlobUrl = null;
+        }
+        if (st.profileImageKey) {
+            state.photoBlobUrl = await fetchAuthorizedBlobUrl("/portal/student/me/photo");
+        }
+        if (heroAvatarSlot) {
+            heroAvatarSlot.innerHTML = state.photoBlobUrl
+                ? `<img src="${state.photoBlobUrl}" alt="${escapeHtml(st.firstName)}" class="stu-avatar stu-avatar-hero">`
+                : `<span class="stu-avatar stu-avatar-fallback stu-avatar-hero">${escapeHtml(initials)}</span>`;
+        }
+        const profileSlot = root.querySelector("#sp-profile-avatar-slot");
+        if (profileSlot) {
+            profileSlot.innerHTML = state.photoBlobUrl
+                ? `<img src="${state.photoBlobUrl}" alt="${escapeHtml(st.firstName)}" class="stu-avatar stu-avatar-lg">`
+                : `<span class="stu-avatar stu-avatar-fallback stu-avatar-lg">${escapeHtml(initials)}</span>`;
+        }
+    }
 
     function showBanner(type, message) {
         if (!message) {
@@ -920,17 +952,30 @@ function initStudentPortalController(root, initialTab) {
         profileContainer.innerHTML = `
             <div class="glass-card">
                 <div class="card-header"><h3>👤 Personal &amp; Academic Details</h3></div>
-                <div class="card-body portal-detail-grid">
-                    <div><strong>Full Name:</strong> ${escapeHtml([st.firstName, st.middleName, st.lastName].filter(Boolean).join(" "))}</div>
-                    <div><strong>Admission No:</strong> ${escapeHtml(st.admissionNumber)}</div>
-                    <div><strong>Status:</strong> <span class="badge badge-success">${escapeHtml(st.status || "ACTIVE")}</span></div>
-                    <div><strong>Admission Date:</strong> ${escapeHtml(st.admissionDate || "-")}</div>
-                    <div><strong>Gender:</strong> ${escapeHtml(st.gender || "-")}</div>
-                    <div><strong>Date of Birth:</strong> ${escapeHtml(st.dateOfBirth || "-")}</div>
-                    <div><strong>Email:</strong> ${escapeHtml(st.email || user?.email || "-")}</div>
-                    <div><strong>Phone:</strong> ${escapeHtml(st.phoneNumber || "-")}</div>
-                    <div><strong>Guardian:</strong> ${escapeHtml(st.guardianName || "-")}</div>
-                    <div><strong>Guardian Phone:</strong> ${escapeHtml(st.guardianPhone || "-")}</div>
+                <div class="card-body">
+                    <div class="stu-profile-header-strip" style="margin-bottom:16px;">
+                        <div id="sp-profile-avatar-slot">
+                            ${state.photoBlobUrl
+                                ? `<img src="${state.photoBlobUrl}" alt="${escapeHtml(st.firstName)}" class="stu-avatar stu-avatar-lg">`
+                                : `<span class="stu-avatar stu-avatar-fallback stu-avatar-lg">${escapeHtml(getInitials(st.firstName, st.lastName, "ST"))}</span>`}
+                        </div>
+                        <div>
+                            <div style="font-size:1.05rem;font-weight:800;color:var(--royal-blue-900);">${escapeHtml([st.firstName, st.middleName, st.lastName].filter(Boolean).join(" "))}</div>
+                            <div style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(st.admissionNumber)} &bull; ${escapeHtml(school.name)}</div>
+                        </div>
+                    </div>
+                    <div class="portal-detail-grid">
+                        <div><strong>Full Name:</strong> ${escapeHtml([st.firstName, st.middleName, st.lastName].filter(Boolean).join(" "))}</div>
+                        <div><strong>Admission No:</strong> ${escapeHtml(st.admissionNumber)}</div>
+                        <div><strong>Status:</strong> <span class="badge badge-success">${escapeHtml(st.status || "ACTIVE")}</span></div>
+                        <div><strong>Admission Date:</strong> ${escapeHtml(st.admissionDate || "-")}</div>
+                        <div><strong>Gender:</strong> ${escapeHtml(st.gender || "-")}</div>
+                        <div><strong>Date of Birth:</strong> ${escapeHtml(st.dateOfBirth || "-")}</div>
+                        <div><strong>Email:</strong> ${escapeHtml(st.email || user?.email || "-")}</div>
+                        <div><strong>Phone:</strong> ${escapeHtml(st.phoneNumber || "-")}</div>
+                        <div><strong>Guardian:</strong> ${escapeHtml(st.guardianName || "-")}</div>
+                        <div><strong>Guardian Phone:</strong> ${escapeHtml(st.guardianPhone || "-")}</div>
+                    </div>
                 </div>
             </div>
             <div class="glass-card">
@@ -974,6 +1019,7 @@ function initStudentPortalController(root, initialTab) {
             renderFinanceTab();
             renderLibraryTab();
             renderProfileTab();
+            hydrateOwnStudentPhoto();
         } catch (err) {
             state.isBusy = false;
             showBanner("error", err.message || "Unable to load Student Portal data.");

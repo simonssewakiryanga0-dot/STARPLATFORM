@@ -1,6 +1,7 @@
 package com.starplatform.modules.portal.controller;
 
 import com.starplatform.common.response.ApiResponse;
+import com.starplatform.infrastructure.storage.LocalFileStorageService;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.AttendanceSessionDto;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.AttendanceSummaryDto;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.SubmitAttendanceBatchRequest;
@@ -15,6 +16,7 @@ import com.starplatform.security.StarPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,13 +45,16 @@ public class PortalController {
 
     private final TeacherPortalService teacherPortalService;
     private final StudentPortalService studentPortalService;
+    private final LocalFileStorageService fileStorageService;
 
     public PortalController(
             TeacherPortalService teacherPortalService,
-            StudentPortalService studentPortalService
+            StudentPortalService studentPortalService,
+            LocalFileStorageService fileStorageService
     ) {
         this.teacherPortalService = teacherPortalService;
         this.studentPortalService = studentPortalService;
+        this.fileStorageService = fileStorageService;
     }
 
     // ==================== TEACHER PORTAL ====================
@@ -160,5 +165,18 @@ public class PortalController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + doc.filename() + "\"")
                 .body(doc.content());
+    }
+
+    @GetMapping("/student/me/photo")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Download the signed-in student's own profile photo")
+    public ResponseEntity<Resource> getOwnStudentPhoto(
+            @AuthenticationPrincipal StarPrincipal principal
+    ) {
+        String storageKey = studentPortalService.getOwnPhotoStorageKey(principal);
+        Resource resource = fileStorageService.loadAsResource(storageKey);
+        return ResponseEntity.ok()
+                .contentType(fileStorageService.detectMediaType(storageKey))
+                .body(resource);
     }
 }

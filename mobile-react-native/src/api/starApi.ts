@@ -708,3 +708,7 @@ export function getStudentReportCardPdfUrl(
 export function getStudentPaymentReceiptPdfUrl(paymentId: string): string {
   return `${API_BASE_URL}/portal/student/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`;
 }
+
+export function getStudentOwnPhotoUrl(): string {
+  return `${API_BASE_URL}/portal/student/me/photo`;
+}

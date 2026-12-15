@@ -31,8 +31,9 @@ Thumbs.db
 desktop.ini
 
 # Local Uploaded Media / Runtime Storage
-uploads/
-storage/
+/uploads/
+/storage/
+/backend/storage/
 logs/
 tmp/
 

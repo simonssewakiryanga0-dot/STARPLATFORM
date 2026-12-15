@@ -1648,3 +1648,96 @@
     gap: var(--space-3);
     margin-top: var(--space-4);
 }
+
+/* Phase 4 Step 2 — Student Photo Avatars & Upload Panel */
+.stu-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.stu-hero-identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.stu-profile-header-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.stu-avatar {
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 2px solid rgba(13, 71, 161, 0.25);
+    background: #e8f1ff;
+}
+
+.stu-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    color: #ffffff;
+    background: linear-gradient(135deg, #0d47a1, #1976d2);
+    letter-spacing: 0.03em;
+}
+
+.stu-avatar-sm {
+    width: 36px;
+    height: 36px;
+    font-size: 0.78rem;
+}
+
+.stu-avatar-lg {
+    width: 72px;
+    height: 72px;
+    font-size: 1.35rem;
+}
+
+.stu-avatar-hero {
+    width: 58px;
+    height: 58px;
+    font-size: 1.15rem;
+    border-color: rgba(255, 255, 255, 0.65);
+}
+
+.stu-photo-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.stu-photo-current {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 120px;
+    padding: 12px;
+    background: #f5f9ff;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+}
+
+.stu-photo-form {
+    flex: 1;
+    min-width: 240px;
+}
+
+.stu-photo-preview-wrap {
+    margin-top: 8px;
+    padding: 10px;
+    background: #f5f9ff;
+    border: 1px dashed var(--royal-blue-600);
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
