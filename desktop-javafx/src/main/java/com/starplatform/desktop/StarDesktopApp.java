@@ -63,6 +63,7 @@ public class StarDesktopApp extends Application {
     public void start(Stage stage) {
         this.primaryStage = stage;
         stage.setTitle("STAR PLATFORM — Learn • Manage • Excel");
+        UiComponents.applyAppIcon(stage);
         stage.setMinWidth(1020);
         stage.setMinHeight(680);
         showLoginScene();
@@ -450,6 +451,7 @@ public class StarDesktopApp extends Application {
         );
         confirm.setTitle("Confirm Logout");
         confirm.setHeaderText(null);
+        UiComponents.applyAppIcon(confirm, primaryStage);
         confirm.showAndWait().ifPresent(btn -> {
             if (btn == javafx.scene.control.ButtonType.OK) {
                 UiComponents.runAsync(() -> {
