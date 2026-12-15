@@ -11,6 +11,7 @@ export const ROLE_MENUS = {
         { id: "sa-schools", label: "School Management", icon: "🏫" },
         { id: "sa-add-school", label: "Add New School", icon: "➕" },
         { id: "sa-subscriptions", label: "Subscriptions & Plans", icon: "👑" },
+        { id: "sa-payments", label: "Platform Payments", icon: "💳" },
         { id: "sa-audit", label: "Audit Logs", icon: "🛡️" },
         { id: "sa-support", label: "Help & Support", icon: "🎧" },
         { id: "sa-profile", label: "My Profile", icon: "👤" },
