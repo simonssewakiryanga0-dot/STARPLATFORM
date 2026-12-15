@@ -113,7 +113,8 @@
 
     .portal-selector-grid,
     .portal-quick-grid,
-    .portal-detail-grid {
+    .portal-detail-grid,
+    .sa-filter-grid {
         grid-template-columns: 1fr;
     }
 
