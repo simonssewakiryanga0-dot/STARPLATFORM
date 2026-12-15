@@ -4,22 +4,145 @@ import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 
+const INSTITUTION_TYPES = [
+    { value: "PRIMARY", label: "Primary School" },
+    { value: "SECONDARY", label: "Secondary School" },
+    { value: "VOCATIONAL", label: "Vocational Institution" },
+    { value: "TECHNICAL", label: "Technical Institution" },
+    { value: "COLLEGE", label: "College" },
+    { value: "UNIVERSITY", label: "University" }
+];
+
+const INSTITUTION_STATUSES = [
+    { value: "ACTIVE", label: "Active" },
+    { value: "PENDING", label: "Pending" },
+    { value: "SUSPENDED", label: "Suspended" },
+    { value: "INACTIVE", label: "Inactive" }
+];
+
+const BILLING_INTERVALS = [
+    { value: "YEARLY", label: "Yearly" },
+    { value: "TERMLY", label: "Termly" },
+    { value: "MONTHLY", label: "Monthly" },
+    { value: "FREE", label: "Free" }
+];
+
+const AUDIT_LEVELS = ["INFO", "SUCCESS", "WARNING", "CRITICAL"];
+const TICKET_STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"];
+const TICKET_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"];
+
+function formatDateTime(iso) {
+    if (!iso) return "-";
+    try {
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return iso;
+        return dt.toLocaleString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+    } catch {
+        return iso;
+    }
+}
+
+function formatMoney(amount, currency = "UGX") {
+    return `${currency || "UGX"} ${Number(amount || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+function parsePagination(pageData) {
+    const p = pageData?.pagination || pageData || {};
+    return {
+        items: pageData?.items || [],
+        page: Number(p.page ?? 0),
+        size: Number(p.size ?? 20),
+        totalElements: Number(p.totalElements ?? (pageData?.items?.length || 0)),
+        totalPages: Number(p.totalPages ?? 1)
+    };
+}
+
+function institutionStatusBadge(status) {
+    switch (status) {
+        case "ACTIVE": return `<span class="badge badge-success">Active</span>`;
+        case "PENDING": return `<span class="badge badge-warning">Pending</span>`;
+        case "SUSPENDED": return `<span class="badge badge-danger">Suspended</span>`;
+        default: return `<span class="badge badge-info">${escapeHtml(status || "Inactive")}</span>`;
+    }
+}
+
+function auditLevelBadge(level) {
+    switch (level) {
+        case "CRITICAL": return `<span class="badge badge-danger">CRITICAL</span>`;
+        case "WARNING": return `<span class="badge badge-warning">WARNING</span>`;
+        case "SUCCESS": return `<span class="badge badge-success">SUCCESS</span>`;
+        default: return `<span class="badge badge-info">${escapeHtml(level || "INFO")}</span>`;
+    }
+}
+
+function ticketStatusBadge(status) {
+    switch (status) {
+        case "RESOLVED": return `<span class="badge badge-success">Resolved</span>`;
+        case "CLOSED": return `<span class="badge badge-info">Closed</span>`;
+        case "IN_PROGRESS": return `<span class="badge badge-warning">In Progress</span>`;
+        default: return `<span class="badge badge-danger">Open</span>`;
+    }
+}
+
+function ticketPriorityBadge(priority) {
+    switch (priority) {
+        case "URGENT": return `<span class="badge badge-danger">Urgent</span>`;
+        case "HIGH": return `<span class="badge badge-warning">High</span>`;
+        case "LOW": return `<span class="badge badge-info">Low</span>`;
+        default: return `<span class="badge badge-success">Normal</span>`;
+    }
+}
+
+function demoGuardView(title, subtitle) {
+    return {
+        html: `
+            <section class="hero-banner">
+                <div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(subtitle)}</p></div>
+            </section>
+            <div class="glass-card">
+                <div class="card-header"><h3>Live Backend Sign-In Required</h3></div>
+                <div class="card-body">
+                    <div class="sa-alert warning" role="alert">
+                        Sign in with a live <strong>Super Admin</strong> account connected to the Spring Boot backend to manage registered institutions, subscriptions, audit logs, and support tickets.
+                    </div>
+                </div>
+            </div>
+        `
+    };
+}
+
 /**
- * Super Administrator Portal Views matching the approved Super Admin mockups:
- * Dashboard, School Management, Add New School (+ live Preview), Subscriptions, Audit Logs, Support & Settings.
+ * Interactive Super Administrator Portal Views:
+ *  - sa-dashboard: live KPIs & recent platform activity
+ *  - sa-schools: search, filter, paginate, inspect, edit, suspend/activate, upload logo
+ *  - sa-add-school: onboard new school + optional School Admin + live plan selector + live preview
+ *  - sa-subscriptions: live plans, create plan, assign/renew institution subscriptions, view entitlements
+ *  - sa-audit: searchable, filterable, paginated platform security audit trail
+ *  - sa-support: live platform support tickets with interactive status & resolution workflow
+ *  - sa-settings: live platform diagnostics & brand identity
  */
 export async function renderSuperAdminRoute(route, onNavigate) {
+    if (authStore.isDemoMode() || !authStore.getAccessToken()) {
+        return demoGuardView("Super Admin Administration", "Platform-wide governance across all STAR PLATFORM schools.");
+    }
+
     switch (route) {
         case "sa-schools":
-            return renderSchoolsList(onNavigate);
+            return renderSchoolsManager(onNavigate);
         case "sa-add-school":
             return renderAddSchoolForm(onNavigate);
         case "sa-subscriptions":
-            return renderSubscriptionsView();
+            return renderSubscriptionsManager();
         case "sa-audit":
-            return renderAuditLogsView();
+            return renderAuditLogsManager();
         case "sa-support":
-            return renderSuperAdminSupportView();
+            return renderSuperAdminSupportManager();
         case "sa-settings":
             return renderPlatformSettingsView();
         default:
@@ -27,45 +150,29 @@ export async function renderSuperAdminRoute(route, onNavigate) {
     }
 }
 
+// ==================== 1. DASHBOARD ====================
+
 async function renderDashboard(onNavigate) {
-    let stats = {
-        totalInstitutions: 5,
-        activeInstitutions: 5,
-        suspendedInstitutions: 0,
-        totalUsers: 620,
-        activeSubscriptions: 5,
-        todayAuditActivities: 24,
-        criticalAuditEvents: 0,
-        recentActivities: [
-            { action: "INSTITUTION_CREATED", reason: "Sample: New school registered — Star College", level: "SUCCESS", createdAt: new Date().toISOString() },
-            { action: "SUBSCRIPTION_ASSIGNED", reason: "Sample: Premium UGX plan assigned — T & T Junior School", level: "INFO", createdAt: new Date().toISOString() }
-        ]
-    };
-
-    if (!authStore.isDemoMode()) {
-        try {
-            const res = await apiRequest("/super-admin/dashboard");
-            stats = res.data;
-        } catch (err) {
-            showToast(err.message, "error");
-        }
-    }
-
     return {
         html: `
             <section class="hero-banner">
                 <div>
                     <h2>Welcome Back, Super Admin!</h2>
-                    <p>Manage all registered institutions, monitor platform performance, and grow the STAR PLATFORM ecosystem.</p>
+                    <p>Manage all registered institutions, monitor platform health, and oversee subscriptions across STAR PLATFORM.</p>
                 </div>
-                <button type="button" class="btn btn-primary" data-jump="sa-add-school">➕ Register New School</button>
+                <div class="sa-row-actions">
+                    <button type="button" class="btn btn-ghost" id="sa-dash-refresh">🔄 Refresh</button>
+                    <button type="button" class="btn btn-primary" data-jump="sa-add-school">➕ Register New School</button>
+                </div>
             </section>
 
-            <section class="kpi-grid">
-                <div class="kpi-card blue"><div class="kpi-icon">🏫</div><div><div class="kpi-value">${stats.totalInstitutions}</div><div class="kpi-label">Total Institutions</div></div></div>
-                <div class="kpi-card red"><div class="kpi-icon">✅</div><div><div class="kpi-value">${stats.activeInstitutions}</div><div class="kpi-label">Active Schools</div></div></div>
-                <div class="kpi-card blue"><div class="kpi-icon">👥</div><div><div class="kpi-value">${stats.totalUsers}</div><div class="kpi-label">Platform Users</div></div></div>
-                <div class="kpi-card red"><div class="kpi-icon">👑</div><div><div class="kpi-value">${stats.activeSubscriptions}</div><div class="kpi-label">Active Subscriptions</div></div></div>
+            <div id="sa-dash-banner"></div>
+
+            <section class="kpi-grid" aria-live="polite">
+                <div class="kpi-card blue"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-kpi-total">-</div><div class="kpi-label">Total Institutions</div></div></div>
+                <div class="kpi-card green"><div class="kpi-icon">✅</div><div><div class="kpi-value" id="sa-kpi-active">-</div><div class="kpi-label" id="sa-kpi-suspended-sub">Active Schools</div></div></div>
+                <div class="kpi-card purple"><div class="kpi-icon">👥</div><div><div class="kpi-value" id="sa-kpi-users">-</div><div class="kpi-label">Platform Users</div></div></div>
+                <div class="kpi-card red"><div class="kpi-icon">👑</div><div><div class="kpi-value" id="sa-kpi-subs">-</div><div class="kpi-label" id="sa-kpi-audit-sub">Active Subscriptions</div></div></div>
             </section>
 
             <section class="grid-2-1">
@@ -84,87 +191,448 @@ async function renderDashboard(onNavigate) {
                 </div>
 
                 <div class="glass-card">
-                    <div class="card-header"><h3>🕒 Recent Platform Activity</h3></div>
-                    <div class="card-body">
-                        ${(stats.recentActivities || []).length === 0
-                            ? `<div class="empty-state">No audit activity recorded yet.</div>`
-                            : stats.recentActivities.map(a => `
-                                <div style="padding:8px 0;border-bottom:1px solid #ebf1f8;display:flex;justify-content:space-between;gap:8px;">
-                                    <div>
-                                        <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(a.action)}</div>
-                                        <div style="font-size:0.8rem;color:#5b708b;">${escapeHtml(a.reason || "")}</div>
-                                    </div>
-                                    <span class="badge ${a.level === "CRITICAL" ? "badge-danger" : a.level === "WARNING" ? "badge-warning" : "badge-success"}">${escapeHtml(a.level)}</span>
-                                </div>
-                            `).join("")}
+                    <div class="card-header">
+                        <h3>🕒 Recent Platform Activity</h3>
+                        <button type="button" class="btn btn-ghost btn-sm" data-jump="sa-audit">View All →</button>
+                    </div>
+                    <div class="card-body" id="sa-dash-activity">
+                        <div class="empty-state">Loading recent platform activity...</div>
                     </div>
                 </div>
             </section>
         `,
         bind: (root) => {
-            root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
+            root.querySelectorAll("[data-jump]").forEach((b) => {
+                b.addEventListener("click", () => onNavigate(b.dataset.jump));
+            });
+
+            const banner = root.querySelector("#sa-dash-banner");
+            const refreshBtn = root.querySelector("#sa-dash-refresh");
+            const activityEl = root.querySelector("#sa-dash-activity");
+
+            async function loadDashboard() {
+                refreshBtn.disabled = true;
+                banner.innerHTML = "";
+                try {
+                    const res = await apiRequest("/super-admin/dashboard");
+                    const d = res.data || {};
+                    root.querySelector("#sa-kpi-total").textContent = String(d.totalInstitutions ?? 0);
+                    root.querySelector("#sa-kpi-active").textContent = String(d.activeInstitutions ?? 0);
+                    root.querySelector("#sa-kpi-suspended-sub").textContent =
+                        `Active Schools (${d.suspendedInstitutions ?? 0} Suspended)`;
+                    root.querySelector("#sa-kpi-users").textContent = String(d.totalUsers ?? 0);
+                    root.querySelector("#sa-kpi-subs").textContent = String(d.activeSubscriptions ?? 0);
+                    root.querySelector("#sa-kpi-audit-sub").textContent =
+                        `Active Subscriptions (${d.todayAuditActivities ?? 0} Events Today)`;
+
+                    const recent = d.recentActivities || [];
+                    if (recent.length === 0) {
+                        activityEl.innerHTML = `<div class="empty-state">No audit activity recorded yet.</div>`;
+                    } else {
+                        activityEl.innerHTML = recent.map((a) => `
+                            <div class="sa-activity-row">
+                                <div>
+                                    <div class="sa-activity-action">${escapeHtml(a.action)}</div>
+                                    <div class="sa-activity-reason">${escapeHtml(a.reason || a.entityType || "-")}</div>
+                                    <div class="sa-activity-time">${escapeHtml(formatDateTime(a.createdAt))}</div>
+                                </div>
+                                ${auditLevelBadge(a.level)}
+                            </div>
+                        `).join("");
+                    }
+                } catch (err) {
+                    banner.innerHTML = `<div class="sa-alert error" role="alert">Failed to load dashboard: ${escapeHtml(err.message)}</div>`;
+                    activityEl.innerHTML = `<div class="empty-state">Unable to load activity feed.</div>`;
+                    showToast(err.message, "error");
+                } finally {
+                    refreshBtn.disabled = false;
+                }
+            }
+
+            refreshBtn.addEventListener("click", loadDashboard);
+            loadDashboard();
         }
     };
 }
 
-async function renderSchoolsList(onNavigate) {
-    let schools = [
-        { id: "1", institutionCode: "TTJS", institutionName: "T & T Junior School", institutionType: "PRIMARY", district: "Kampala", email: "info@ttjuniorschool.ac.ug", status: "ACTIVE" },
-        { id: "2", institutionCode: "VPS", institutionName: "Victoria Primary School", institutionType: "PRIMARY", district: "Kampala", email: "info@vps.ac.ug", status: "ACTIVE" },
-        { id: "3", institutionCode: "AROMAX", institutionName: "Aromax Secondary School", institutionType: "SECONDARY", district: "Wakiso", email: "info@aromax.ac.ug", status: "ACTIVE" }
-    ];
+// ==================== 2. INTERACTIVE SCHOOL MANAGEMENT ====================
 
-    if (!authStore.isDemoMode()) {
-        try {
-            const res = await apiRequest("/super-admin/institutions?size=50");
-            schools = res.data.items || [];
-        } catch (err) {
-            showToast(err.message, "error");
-        }
-    }
-
+async function renderSchoolsManager(onNavigate) {
     return {
         html: `
             <section class="hero-banner">
                 <div>
                     <h2>School Management</h2>
-                    <p>Monitor, activate, suspend, and configure all educational institutions on STAR PLATFORM.</p>
+                    <p>Search, inspect, edit, suspend, reactivate, and manage media for all registered institutions.</p>
                 </div>
-                <button type="button" class="btn btn-primary" data-jump="sa-add-school">➕ Add New School</button>
+                <div class="sa-row-actions">
+                    <button type="button" class="btn btn-ghost" id="sa-sch-refresh">🔄 Refresh</button>
+                    <button type="button" class="btn btn-primary" data-jump="sa-add-school">➕ Add New School</button>
+                </div>
             </section>
 
+            <div id="sa-sch-banner"></div>
+
             <div class="glass-card">
-                <div class="card-header"><h3>🏫 Registered Institutions (${schools.length})</h3></div>
+                <div class="card-header">
+                    <h3>🔍 Filter Registered Institutions</h3>
+                    <span class="badge badge-info" id="sa-sch-count">Loading...</span>
+                </div>
                 <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="data-table">
-                            <thead>
-                                <tr><th>Code</th><th>Institution Name</th><th>Type</th><th>District</th><th>Email</th><th>Status</th></tr>
-                            </thead>
-                            <tbody>
-                                ${schools.length === 0
-                                    ? `<tr><td colspan="6" class="empty-state">No institutions registered yet. Click "Add New School" to onboard your first institution.</td></tr>`
-                                    : schools.map(s => `
-                                        <tr>
-                                            <td><strong>${escapeHtml(s.institutionCode)}</strong></td>
-                                            <td>${escapeHtml(s.institutionName)}</td>
-                                            <td>${escapeHtml(s.institutionType)}</td>
-                                            <td>${escapeHtml(s.district || "-")}</td>
-                                            <td>${escapeHtml(s.email)}</td>
-                                            <td><span class="badge ${s.status === "ACTIVE" ? "badge-success" : "badge-danger"}">${escapeHtml(s.status)}</span></td>
-                                        </tr>
-                                    `).join("")}
-                            </tbody>
-                        </table>
+                    <div class="sa-filter-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="sa-sch-search">Search Name / Code / District</label>
+                            <input type="search" class="form-control" id="sa-sch-search" placeholder="Search schools...">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="sa-sch-type">Institution Type</label>
+                            <select class="form-control" id="sa-sch-type">
+                                <option value="">All Types</option>
+                                ${INSTITUTION_TYPES.map((t) => `<option value="${t.value}">${escapeHtml(t.label)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="sa-sch-status">Status</label>
+                            <select class="form-control" id="sa-sch-status">
+                                <option value="">All Statuses</option>
+                                ${INSTITUTION_STATUSES.map((s) => `<option value="${s.value}">${escapeHtml(s.label)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="form-group" style="display:flex;align-items:flex-end;">
+                            <button type="button" class="btn btn-primary btn-block" id="sa-sch-apply">Apply Filters</button>
+                        </div>
+                    </div>
+
+                    <div id="sa-sch-table-wrap">
+                        <div class="empty-state">Loading registered schools...</div>
+                    </div>
+
+                    <div class="sa-pagination" id="sa-sch-pagination" hidden>
+                        <button type="button" class="btn btn-ghost btn-sm" id="sa-sch-prev">← Previous</button>
+                        <span id="sa-sch-page-info">Page 1 of 1</span>
+                        <button type="button" class="btn btn-ghost btn-sm" id="sa-sch-next">Next →</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card" id="sa-sch-detail-card" hidden>
+                <div class="card-header">
+                    <h3 id="sa-sch-detail-title">🏫 Manage School</h3>
+                    <div class="sa-row-actions">
+                        <span id="sa-sch-detail-badge"></span>
+                        <button type="button" class="btn btn-ghost btn-sm" id="sa-sch-detail-close">✕ Close</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="sa-meta-strip" id="sa-sch-detail-meta"></div>
+
+                    <div class="grid-2">
+                        <div>
+                            <h4 class="sa-section-title">✏️ Edit Institution Profile</h4>
+                            <form id="sa-sch-edit-form" novalidate>
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label">School Name <span class="req">*</span></label>
+                                        <input class="form-control" name="institutionName" id="sa-ed-name" required maxlength="255">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Institution Type</label>
+                                        <select class="form-control" name="institutionType" id="sa-ed-type">
+                                            ${INSTITUTION_TYPES.map((t) => `<option value="${t.value}">${escapeHtml(t.label)}</option>`).join("")}
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Official Email</label>
+                                        <input class="form-control" type="email" name="email" id="sa-ed-email">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Phone Number</label>
+                                        <input class="form-control" name="phoneNumber" id="sa-ed-phone" maxlength="30">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">District</label>
+                                        <input class="form-control" name="district" id="sa-ed-district" maxlength="100">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Website</label>
+                                        <input class="form-control" name="website" id="sa-ed-website" maxlength="255">
+                                    </div>
+                                    <div class="form-group full-width">
+                                        <label class="form-label">School Motto</label>
+                                        <input class="form-control" name="motto" id="sa-ed-motto" maxlength="255">
+                                    </div>
+                                    <div class="form-group full-width">
+                                        <label class="form-label">Physical Address</label>
+                                        <input class="form-control" name="physicalAddress" id="sa-ed-address">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-success" id="sa-ed-save-btn">💾 Save School Changes</button>
+                            </form>
+                        </div>
+
+                        <div>
+                            <h4 class="sa-section-title">🚦 Lifecycle Status (Suspend / Activate)</h4>
+                            <div class="form-group">
+                                <label class="form-label" for="sa-status-reason">Audit Reason (Optional)</label>
+                                <input class="form-control" id="sa-status-reason" maxlength="500" placeholder="e.g. Compliance review or renewal confirmed">
+                            </div>
+                            <div class="sa-row-actions" style="margin-bottom:var(--space-5);">
+                                <button type="button" class="btn btn-danger" id="sa-btn-suspend">⏸️ Suspend School</button>
+                                <button type="button" class="btn btn-success" id="sa-btn-activate">▶️ Activate School</button>
+                                <button type="button" class="btn btn-ghost" data-jump="sa-subscriptions">👑 Manage Subscription</button>
+                            </div>
+
+                            <h4 class="sa-section-title">🖼️ Upload Official School Logo</h4>
+                            <form id="sa-logo-form" novalidate>
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-logo-file">Logo Image (PNG, JPEG, or WebP)</label>
+                                    <input class="form-control" type="file" id="sa-logo-file" accept="image/png,image/jpeg,image/webp" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm" id="sa-logo-btn">⬆️ Upload Logo</button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>
         `,
         bind: (root) => {
-            root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
+            root.querySelectorAll("[data-jump]").forEach((b) => {
+                b.addEventListener("click", () => onNavigate(b.dataset.jump));
+            });
+
+            const state = { page: 0, size: 15, totalPages: 1, selectedId: null, selected: null };
+            const banner = root.querySelector("#sa-sch-banner");
+            const countBadge = root.querySelector("#sa-sch-count");
+            const searchInput = root.querySelector("#sa-sch-search");
+            const typeSelect = root.querySelector("#sa-sch-type");
+            const statusSelect = root.querySelector("#sa-sch-status");
+            const tableWrap = root.querySelector("#sa-sch-table-wrap");
+            const pagBar = root.querySelector("#sa-sch-pagination");
+            const pageInfo = root.querySelector("#sa-sch-page-info");
+            const prevBtn = root.querySelector("#sa-sch-prev");
+            const nextBtn = root.querySelector("#sa-sch-next");
+
+            const detailCard = root.querySelector("#sa-sch-detail-card");
+            const detailTitle = root.querySelector("#sa-sch-detail-title");
+            const detailBadge = root.querySelector("#sa-sch-detail-badge");
+            const detailMeta = root.querySelector("#sa-sch-detail-meta");
+            const editForm = root.querySelector("#sa-sch-edit-form");
+            const statusReason = root.querySelector("#sa-status-reason");
+            const suspendBtn = root.querySelector("#sa-btn-suspend");
+            const activateBtn = root.querySelector("#sa-btn-activate");
+            const logoForm = root.querySelector("#sa-logo-form");
+            const logoFile = root.querySelector("#sa-logo-file");
+
+            function showBanner(type, msg) {
+                banner.innerHTML = msg ? `<div class="sa-alert ${escapeHtml(type)}" role="alert">${escapeHtml(msg)}</div>` : "";
+            }
+
+            async function loadSchools(targetPage = 0) {
+                state.page = Math.max(0, targetPage);
+                tableWrap.innerHTML = `<div class="empty-state">Loading institutions...</div>`;
+                const params = new URLSearchParams({ page: String(state.page), size: String(state.size) });
+                if (typeSelect.value) params.set("type", typeSelect.value);
+                if (statusSelect.value) params.set("status", statusSelect.value);
+                if (searchInput.value.trim()) params.set("search", searchInput.value.trim());
+
+                try {
+                    const res = await apiRequest(`/super-admin/institutions?${params.toString()}`);
+                    const paged = parsePagination(res.data);
+                    state.totalPages = Math.max(1, paged.totalPages);
+                    countBadge.textContent = `${paged.totalElements} school${paged.totalElements === 1 ? "" : "s"}`;
+
+                    if (paged.items.length === 0) {
+                        tableWrap.innerHTML = `<div class="empty-state">No registered institutions match the current filter.</div>`;
+                        pagBar.hidden = true;
+                        return;
+                    }
+
+                    tableWrap.innerHTML = `
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Code</th>
+                                        <th>Institution Name</th>
+                                        <th>Type</th>
+                                        <th>District</th>
+                                        <th>Members</th>
+                                        <th>Subscription</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${paged.items.map((s) => `
+                                        <tr>
+                                            <td><strong>${escapeHtml(s.institutionCode)}</strong></td>
+                                            <td>
+                                                <strong>${escapeHtml(s.institutionName)}</strong>
+                                                <div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(s.email || "-")}</div>
+                                            </td>
+                                            <td>${escapeHtml(s.institutionType)}</td>
+                                            <td>${escapeHtml(s.district || "-")}</td>
+                                            <td><span class="badge badge-info">${s.memberCount ?? 0}</span></td>
+                                            <td>
+                                                ${s.subscription
+                                                    ? `<span class="badge ${s.subscription.expiredFallbackToFree ? "badge-warning" : "badge-success"}">${escapeHtml(s.subscription.planName)}</span>`
+                                                    : `<span class="badge badge-warning">None</span>`}
+                                            </td>
+                                            <td>${institutionStatusBadge(s.status)}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-primary btn-sm" data-sa-manage="${escapeHtml(s.id)}">⚙️ Manage</button>
+                                            </td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+
+                    tableWrap.querySelectorAll("[data-sa-manage]").forEach((btn) => {
+                        btn.addEventListener("click", () => openSchoolDetail(btn.dataset.saManage));
+                    });
+
+                    pagBar.hidden = state.totalPages <= 1;
+                    pageInfo.textContent = `Page ${state.page + 1} of ${state.totalPages}`;
+                    prevBtn.disabled = state.page <= 0;
+                    nextBtn.disabled = state.page >= state.totalPages - 1;
+                } catch (err) {
+                    showBanner("error", `Failed to load schools: ${err.message}`);
+                    tableWrap.innerHTML = `<div class="empty-state">Unable to load institutions.</div>`;
+                }
+            }
+
+            async function openSchoolDetail(id) {
+                state.selectedId = id;
+                detailCard.hidden = false;
+                detailMeta.innerHTML = `<span>Loading overview...</span>`;
+                try {
+                    const res = await apiRequest(`/super-admin/institutions/${encodeURIComponent(id)}/overview`);
+                    const s = res.data;
+                    state.selected = s;
+                    detailTitle.textContent = `🏫 ${s.institutionName} (${s.institutionCode})`;
+                    detailBadge.innerHTML = institutionStatusBadge(s.status);
+                    detailMeta.innerHTML = `
+                        <span><strong>Members:</strong> ${s.memberCount ?? 0}</span>
+                        <span><strong>Subscription:</strong> ${escapeHtml(s.subscription ? `${s.subscription.planName} (${s.subscription.status})` : "None")}</span>
+                        <span><strong>Photos:</strong> ${(s.photos || []).length}</span>
+                        <span><strong>Registered:</strong> ${escapeHtml(formatDateTime(s.createdAt))}</span>
+                    `;
+
+                    root.querySelector("#sa-ed-name").value = s.institutionName || "";
+                    root.querySelector("#sa-ed-type").value = s.institutionType || "PRIMARY";
+                    root.querySelector("#sa-ed-email").value = s.email || "";
+                    root.querySelector("#sa-ed-phone").value = s.phoneNumber || "";
+                    root.querySelector("#sa-ed-district").value = s.district || "";
+                    root.querySelector("#sa-ed-website").value = s.website || "";
+                    root.querySelector("#sa-ed-motto").value = s.motto || "";
+                    root.querySelector("#sa-ed-address").value = s.physicalAddress || "";
+
+                    suspendBtn.disabled = s.status === "SUSPENDED";
+                    activateBtn.disabled = s.status === "ACTIVE";
+                    detailCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                } catch (err) {
+                    showBanner("error", `Could not load school overview: ${err.message}`);
+                }
+            }
+
+            editForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.selectedId) return;
+                const payload = Object.fromEntries(new FormData(editForm).entries());
+                Object.keys(payload).forEach((k) => { if (payload[k] === "") payload[k] = null; });
+                const btn = root.querySelector("#sa-ed-save-btn");
+                btn.disabled = true;
+                try {
+                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(state.selectedId)}`, {
+                        method: "PATCH",
+                        body: JSON.stringify(payload)
+                    });
+                    showBanner("success", "School profile updated successfully.");
+                    showToast("School updated!", "success");
+                    await Promise.all([loadSchools(state.page), openSchoolDetail(state.selectedId)]);
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            function confirmStatusChange(action) {
+                if (!state.selectedId || !state.selected) return;
+                const isSuspend = action === "suspend";
+                showModal({
+                    type: isSuspend ? "danger" : "success",
+                    title: isSuspend ? `Suspend ${state.selected.institutionName}?` : `Activate ${state.selected.institutionName}?`,
+                    message: isSuspend
+                        ? "Users in this school will be blocked from signing in while the institution is suspended."
+                        : "This will restore active platform access for this school's members.",
+                    confirmText: isSuspend ? "Suspend School" : "Activate School",
+                    onConfirm: async () => {
+                        try {
+                            await apiRequest(`/super-admin/institutions/${encodeURIComponent(state.selectedId)}/${action}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ reason: statusReason.value.trim() || null })
+                            });
+                            statusReason.value = "";
+                            showBanner("success", `School ${isSuspend ? "suspended" : "activated"} successfully.`);
+                            showToast(`School ${isSuspend ? "suspended" : "activated"}!`, "success");
+                            await Promise.all([loadSchools(state.page), openSchoolDetail(state.selectedId)]);
+                        } catch (err) {
+                            showBanner("error", err.message);
+                            showToast(err.message, "error");
+                        }
+                    }
+                });
+            }
+
+            suspendBtn.addEventListener("click", () => confirmStatusChange("suspend"));
+            activateBtn.addEventListener("click", () => confirmStatusChange("activate"));
+
+            logoForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.selectedId || !logoFile.files?.[0]) {
+                    showToast("Please choose an image file first.", "error");
+                    return;
+                }
+                const fd = new FormData();
+                fd.append("file", logoFile.files[0]);
+                const btn = root.querySelector("#sa-logo-btn");
+                btn.disabled = true;
+                try {
+                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(state.selectedId)}/logo`, {
+                        method: "POST",
+                        body: fd
+                    });
+                    logoForm.reset();
+                    showBanner("success", "School logo uploaded successfully.");
+                    showToast("School logo updated!", "success");
+                    await openSchoolDetail(state.selectedId);
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            root.querySelector("#sa-sch-apply").addEventListener("click", () => loadSchools(0));
+            root.querySelector("#sa-sch-refresh").addEventListener("click", () => loadSchools(state.page));
+            searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") loadSchools(0); });
+            typeSelect.addEventListener("change", () => loadSchools(0));
+            statusSelect.addEventListener("change", () => loadSchools(0));
+            prevBtn.addEventListener("click", () => loadSchools(state.page - 1));
+            nextBtn.addEventListener("click", () => loadSchools(state.page + 1));
+            root.querySelector("#sa-sch-detail-close").addEventListener("click", () => { detailCard.hidden = true; });
+
+            loadSchools(0);
         }
     };
 }
+
+// ==================== 3. ADD NEW SCHOOL ====================
 
 async function renderAddSchoolForm(onNavigate) {
     return {
@@ -172,38 +640,33 @@ async function renderAddSchoolForm(onNavigate) {
             <section class="hero-banner">
                 <div>
                     <h2>Add New School</h2>
-                    <p>Register a new educational institution, provision its School Admin, and assign its subscription package.</p>
+                    <p>Register a new educational institution, provision its initial School Admin, and assign a live subscription package.</p>
                 </div>
                 <button type="button" class="btn btn-ghost" data-jump="sa-schools">← Back to Schools</button>
             </section>
 
             <section class="grid-2-1">
                 <div class="glass-card">
-                    <div class="card-header"><h3>➕ School Information</h3></div>
+                    <div class="card-header"><h3>➕ School Registration Details</h3></div>
                     <div class="card-body">
                         <form id="add-school-form" class="form-grid">
                             <div class="form-group">
                                 <label class="form-label">School Code <span class="req">*</span></label>
-                                <input class="form-control" name="institutionCode" id="f-code" required placeholder="e.g. TTJS or GVSS">
+                                <input class="form-control" name="institutionCode" id="f-code" required minlength="2" maxlength="50" placeholder="e.g. KSA or GVSS">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">School Name <span class="req">*</span></label>
-                                <input class="form-control" name="institutionName" id="f-name" required placeholder="Enter official school name">
+                                <input class="form-control" name="institutionName" id="f-name" required maxlength="255" placeholder="Enter official school name">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">Institution Type <span class="req">*</span></label>
                                 <select class="form-control" name="institutionType" id="f-type" required>
-                                    <option value="PRIMARY">Primary School</option>
-                                    <option value="SECONDARY">Secondary School</option>
-                                    <option value="VOCATIONAL">Vocational Institution</option>
-                                    <option value="TECHNICAL">Technical Institution</option>
-                                    <option value="COLLEGE">College</option>
-                                    <option value="UNIVERSITY">University</option>
+                                    ${INSTITUTION_TYPES.map((t) => `<option value="${t.value}">${escapeHtml(t.label)}</option>`).join("")}
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label class="form-label">District</label>
-                                <input class="form-control" name="district" id="f-district" placeholder="e.g. Kampala">
+                                <input class="form-control" name="district" id="f-district" maxlength="100" placeholder="e.g. Kampala">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">Official Email <span class="req">*</span></label>
@@ -211,11 +674,19 @@ async function renderAddSchoolForm(onNavigate) {
                             </div>
                             <div class="form-group">
                                 <label class="form-label">Phone Number</label>
-                                <input class="form-control" name="phoneNumber" id="f-phone" placeholder="+256 700 123 456">
+                                <input class="form-control" name="phoneNumber" id="f-phone" maxlength="30" placeholder="+256 700 123 456">
                             </div>
                             <div class="form-group full-width">
                                 <label class="form-label">School Motto</label>
-                                <input class="form-control" name="motto" id="f-motto" placeholder="Together for Academic Excellence">
+                                <input class="form-control" name="motto" id="f-motto" maxlength="255" placeholder="Together for Academic Excellence">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">School Admin First Name</label>
+                                <input class="form-control" name="adminFirstName" placeholder="e.g. Sarah">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">School Admin Last Name</label>
+                                <input class="form-control" name="adminLastName" placeholder="e.g. Namukasa">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">School Admin Email (Optional)</label>
@@ -223,18 +694,20 @@ async function renderAddSchoolForm(onNavigate) {
                             </div>
                             <div class="form-group">
                                 <label class="form-label">School Admin Password</label>
-                                <input class="form-control" type="password" name="adminPassword" placeholder="Minimum 8 characters">
+                                <input class="form-control" type="password" name="adminPassword" minlength="8" placeholder="Minimum 8 characters">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">Subscription Package <span class="req">*</span></label>
-                                <select class="form-control" name="subscriptionPlanCode">
-                                    <option value="STANDARD_UG">Standard School (UGX 800,000 / Year)</option>
-                                    <option value="PREMIUM_UG">Premium Institution (UGX 1,500,000 / Year)</option>
-                                    <option value="FREE_TIER">Free Access Plan (UGX 0)</option>
+                                <select class="form-control" name="subscriptionPlanCode" id="f-plan">
+                                    <option value="">Loading live plans...</option>
                                 </select>
                             </div>
+                            <div class="form-group">
+                                <label class="form-label">Duration (Days)</label>
+                                <input class="form-control" type="number" name="subscriptionDurationDays" min="1" value="365">
+                            </div>
                             <div class="form-actions full-width">
-                                <button type="submit" class="btn btn-primary">💾 Save School</button>
+                                <button type="submit" class="btn btn-primary" id="f-submit-btn">💾 Register School</button>
                                 <button type="reset" class="btn btn-danger">🔄 Reset Form</button>
                             </div>
                         </form>
@@ -251,8 +724,8 @@ async function renderAddSchoolForm(onNavigate) {
                             <p id="prev-motto" style="font-style:italic;color:#d50000;font-size:0.86rem;">"School Motto"</p>
                             <div style="text-align:left;font-size:0.84rem;margin-top:12px;line-height:1.8;">
                                 <div>📍 Location: <strong id="prev-loc">Kampala, UG</strong></div>
-                                <div>📞 Phone: <strong id="prev-phone">+256 700 123 456</strong></div>
-                                <div>✉️ Email: <strong id="prev-email">info@school.ac.ug</strong></div>
+                                <div>📞 Phone: <strong id="prev-phone">-</strong></div>
+                                <div>✉️ Email: <strong id="prev-email">-</strong></div>
                             </div>
                             <div style="margin-top:14px;"><span class="badge badge-success">✅ Status: Active</span></div>
                         </div>
@@ -261,145 +734,740 @@ async function renderAddSchoolForm(onNavigate) {
             </section>
         `,
         bind: (root) => {
-            root.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => onNavigate(b.dataset.jump)));
-            const syncPreview = () => {
-                document.getElementById("prev-name").textContent = document.getElementById("f-name").value || "School Name";
-                document.getElementById("prev-type").textContent = document.getElementById("f-type").value;
-                document.getElementById("prev-motto").textContent = `"${document.getElementById("f-motto").value || "Together for Academic Excellence"}"`;
-                document.getElementById("prev-loc").textContent = `${document.getElementById("f-district").value || "Kampala"}, UG`;
-                document.getElementById("prev-phone").textContent = document.getElementById("f-phone").value || "+256 700 123 456";
-                document.getElementById("prev-email").textContent = document.getElementById("f-email").value || "info@school.ac.ug";
-            };
-            root.querySelectorAll("#add-school-form input, #add-school-form select").forEach(el => el.addEventListener("input", syncPreview));
+            root.querySelectorAll("[data-jump]").forEach((b) => {
+                b.addEventListener("click", () => onNavigate(b.dataset.jump));
+            });
 
-            document.getElementById("add-school-form").addEventListener("submit", async (e) => {
+            const planSelect = root.querySelector("#f-plan");
+            apiRequest("/subscription/plans")
+                .then((res) => {
+                    const plans = res.data || [];
+                    if (plans.length === 0) {
+                        planSelect.innerHTML = `<option value="">No plans available</option>`;
+                    } else {
+                        planSelect.innerHTML = plans.map((p) => `
+                            <option value="${escapeHtml(p.planCode)}">
+                                ${escapeHtml(p.planName)} (${escapeHtml(formatMoney(p.priceAmount, p.currencyCode))} / ${escapeHtml(p.billingInterval)})
+                            </option>
+                        `).join("");
+                    }
+                })
+                .catch((err) => {
+                    planSelect.innerHTML = `<option value="">Failed to load plans</option>`;
+                    showToast(err.message, "error");
+                });
+
+            const syncPreview = () => {
+                root.querySelector("#prev-name").textContent = root.querySelector("#f-name").value || "School Name";
+                root.querySelector("#prev-type").textContent = root.querySelector("#f-type").value;
+                root.querySelector("#prev-motto").textContent = `"${root.querySelector("#f-motto").value || "Together for Academic Excellence"}"`;
+                root.querySelector("#prev-loc").textContent = `${root.querySelector("#f-district").value || "Kampala"}, UG`;
+                root.querySelector("#prev-phone").textContent = root.querySelector("#f-phone").value || "-";
+                root.querySelector("#prev-email").textContent = root.querySelector("#f-email").value || "-";
+            };
+            root.querySelectorAll("#add-school-form input, #add-school-form select").forEach((el) => {
+                el.addEventListener("input", syncPreview);
+            });
+
+            root.querySelector("#add-school-form").addEventListener("submit", async (e) => {
                 e.preventDefault();
-                const fd = new FormData(e.target);
-                const payload = Object.fromEntries(fd.entries());
-                if (authStore.isDemoMode()) {
-                    showModal({ type: "success", title: "Preview Confirmed", message: `${payload.institutionName} validated cleanly! Start the Spring Boot backend to save to PostgreSQL.` });
-                    return;
+                const payload = Object.fromEntries(new FormData(e.target).entries());
+                Object.keys(payload).forEach((k) => { if (payload[k] === "") delete payload[k]; });
+                if (payload.subscriptionDurationDays) {
+                    payload.subscriptionDurationDays = Number(payload.subscriptionDurationDays);
                 }
+                const btn = root.querySelector("#f-submit-btn");
+                btn.disabled = true;
                 try {
-                    await apiRequest("/super-admin/institutions", { method: "POST", body: JSON.stringify(payload) });
+                    await apiRequest("/super-admin/institutions", {
+                        method: "POST",
+                        body: JSON.stringify(payload)
+                    });
                     showModal({
                         type: "success",
-                        title: "School Added Successfully!",
-                        message: `${payload.institutionName} has been registered on STAR PLATFORM.`,
+                        title: "School Registered!",
+                        message: `${payload.institutionName} has been onboarded to STAR PLATFORM.`,
                         onConfirm: () => onNavigate("sa-schools")
                     });
                 } catch (err) {
                     showModal({ type: "danger", title: "Registration Error", message: err.message });
+                } finally {
+                    btn.disabled = false;
                 }
             });
         }
     };
 }
 
-async function renderSubscriptionsView() {
-    let plans = [
-        { planCode: "FREE_TIER", planName: "Free Access Plan", priceAmount: 0, currencyCode: "UGX", billingInterval: "FREE", description: "Limited free access preserving school records after expiry" },
-        { planCode: "STANDARD_UG", planName: "Standard School", priceAmount: 800000, currencyCode: "UGX", billingInterval: "YEARLY", description: "Core academics, attendance, marks, and report cards" },
-        { planCode: "PREMIUM_UG", planName: "Premium Institution", priceAmount: 1500000, currencyCode: "UGX", billingInterval: "YEARLY", description: "Full suite with live exams and custom report templates" }
-    ];
-    if (!authStore.isDemoMode()) {
-        try {
-            const res = await apiRequest("/subscription/plans");
-            plans = res.data || [];
-        } catch (err) { showToast(err.message, "error"); }
-    }
+// ==================== 4. INTERACTIVE SUBSCRIPTIONS & PLANS ====================
+
+async function renderSubscriptionsManager() {
     return {
         html: `
-            <section class="hero-banner"><div><h2>Subscriptions & Plans</h2><p>Manage platform packages and expired-plan Free Access transitions.</p></div></section>
-            <div class="grid-3">
-                ${plans.map(p => `
-                    <div class="glass-card">
-                        <div class="card-header"><h3>${escapeHtml(p.planName)}</h3><span class="badge badge-info">${escapeHtml(p.billingInterval)}</span></div>
-                        <div class="card-body">
-                            <div style="font-size:1.5rem;font-weight:800;color:#0d47a1;margin-bottom:8px;">${escapeHtml(p.currencyCode)} ${Number(p.priceAmount).toLocaleString()}</div>
-                            <p style="color:#415a77;font-size:0.88rem;">${escapeHtml(p.description || "")}</p>
-                            <span class="badge badge-success">Code: ${escapeHtml(p.planCode)}</span>
-                        </div>
-                    </div>
-                `).join("")}
+            <section class="hero-banner">
+                <div>
+                    <h2>Subscriptions &amp; Plans</h2>
+                    <p>Manage platform packages, assign or renew institutional subscriptions, and inspect effective entitlements.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="sa-sub-refresh">🔄 Refresh</button>
+            </section>
+
+            <div id="sa-sub-banner"></div>
+
+            <div class="glass-card">
+                <div class="card-header">
+                    <h3>👑 Platform Subscription Plans</h3>
+                    <span class="badge badge-info" id="sa-plans-badge">Loading...</span>
+                </div>
+                <div class="card-body" id="sa-plans-grid">
+                    <div class="empty-state">Loading subscription plans...</div>
+                </div>
             </div>
-        `
+
+            <div class="grid-2">
+                <div class="glass-card">
+                    <div class="card-header"><h3>🔄 Assign or Renew School Subscription</h3></div>
+                    <div class="card-body">
+                        <form id="sa-assign-sub-form" novalidate>
+                            <div class="form-group">
+                                <label class="form-label" for="sa-sub-school">Target School <span class="req">*</span></label>
+                                <select class="form-control" id="sa-sub-school" name="institutionId" required>
+                                    <option value="">Loading schools...</option>
+                                </select>
+                            </div>
+                            <div id="sa-sub-current-note" class="sa-meta-strip" hidden></div>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-sub-plan">Plan <span class="req">*</span></label>
+                                    <select class="form-control" id="sa-sub-plan" name="planCode" required>
+                                        <option value="">Loading plans...</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-sub-days">Duration (Days) <span class="req">*</span></label>
+                                    <input class="form-control" type="number" id="sa-sub-days" name="durationDays" min="1" value="365" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="sa-sub-reason">Audit Reason (Optional)</label>
+                                <input class="form-control" id="sa-sub-reason" name="reason" placeholder="e.g. Annual renewal paid via bank transfer">
+                            </div>
+                            <div class="sa-row-actions">
+                                <button type="submit" class="btn btn-primary" id="sa-sub-submit-btn">💾 Assign / Renew Subscription</button>
+                                <button type="button" class="btn btn-ghost" id="sa-sub-ent-btn">🔍 View Entitlements</button>
+                            </div>
+                        </form>
+                        <div id="sa-entitlements-box" style="margin-top:var(--space-4);" hidden></div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="card-header"><h3>➕ Create New Subscription Plan</h3></div>
+                    <div class="card-body">
+                        <form id="sa-create-plan-form" novalidate>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label">Plan Code <span class="req">*</span></label>
+                                    <input class="form-control" name="planCode" required maxlength="50" placeholder="e.g. ENTERPRISE_UG">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Plan Name <span class="req">*</span></label>
+                                    <input class="form-control" name="planName" required maxlength="100" placeholder="e.g. Enterprise Network">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Price Amount <span class="req">*</span></label>
+                                    <input class="form-control" type="number" name="priceAmount" min="0" step="1000" required placeholder="2500000">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Currency (3-letter) <span class="req">*</span></label>
+                                    <input class="form-control" name="currencyCode" value="UGX" minlength="3" maxlength="3" required>
+                                </div>
+                                <div class="form-group full-width">
+                                    <label class="form-label">Billing Interval <span class="req">*</span></label>
+                                    <select class="form-control" name="billingInterval" required>
+                                        ${BILLING_INTERVALS.map((b) => `<option value="${b.value}">${escapeHtml(b.label)}</option>`).join("")}
+                                    </select>
+                                </div>
+                                <div class="form-group full-width">
+                                    <label class="form-label">Description</label>
+                                    <textarea class="form-control" name="description" rows="2" placeholder="Describe included features and limits..."></textarea>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-success" id="sa-create-plan-btn">➕ Create Plan</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        `,
+        bind: (root) => {
+            const state = { plans: [], schools: [] };
+            const banner = root.querySelector("#sa-sub-banner");
+            const plansBadge = root.querySelector("#sa-plans-badge");
+            const plansGrid = root.querySelector("#sa-plans-grid");
+            const schoolSelect = root.querySelector("#sa-sub-school");
+            const planSelect = root.querySelector("#sa-sub-plan");
+            const currentNote = root.querySelector("#sa-sub-current-note");
+            const entBox = root.querySelector("#sa-entitlements-box");
+
+            function showBanner(type, msg) {
+                banner.innerHTML = msg ? `<div class="sa-alert ${escapeHtml(type)}" role="alert">${escapeHtml(msg)}</div>` : "";
+            }
+
+            function syncSelectedSchoolNote() {
+                const school = state.schools.find((s) => s.id === schoolSelect.value);
+                entBox.hidden = true;
+                if (!school) {
+                    currentNote.hidden = true;
+                    return;
+                }
+                currentNote.hidden = false;
+                if (school.subscription) {
+                    const sub = school.subscription;
+                    currentNote.innerHTML = `
+                        <span><strong>Current Plan:</strong> ${escapeHtml(sub.planName)} (${escapeHtml(sub.planCode)})</span>
+                        <span><strong>Status:</strong> ${escapeHtml(sub.status)}${sub.expiredFallbackToFree ? " (Free Fallback)" : ""}</span>
+                        <span><strong>Ends:</strong> ${escapeHtml(formatDateTime(sub.endsAt))}</span>
+                    `;
+                } else {
+                    currentNote.innerHTML = `<span>No active subscription yet — submitting will assign a new subscription.</span>`;
+                }
+            }
+
+            async function loadAll() {
+                showBanner("", "");
+                try {
+                    const [plansRes, schoolsRes] = await Promise.all([
+                        apiRequest("/subscription/plans"),
+                        apiRequest("/super-admin/institutions?page=0&size=100")
+                    ]);
+                    state.plans = plansRes.data || [];
+                    state.schools = parsePagination(schoolsRes.data).items;
+
+                    plansBadge.textContent = `${state.plans.length} plan${state.plans.length === 1 ? "" : "s"}`;
+                    if (state.plans.length === 0) {
+                        plansGrid.innerHTML = `<div class="empty-state">No subscription plans configured yet.</div>`;
+                    } else {
+                        plansGrid.innerHTML = `
+                            <div class="grid-3">
+                                ${state.plans.map((p) => `
+                                    <div class="sa-plan-card">
+                                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                                            <strong>${escapeHtml(p.planName)}</strong>
+                                            <span class="badge badge-info">${escapeHtml(p.billingInterval)}</span>
+                                        </div>
+                                        <div class="sa-plan-price">${escapeHtml(formatMoney(p.priceAmount, p.currencyCode))}</div>
+                                        <p style="font-size:0.84rem;color:var(--text-muted);margin:6px 0 10px;">${escapeHtml(p.description || "-")}</p>
+                                        <span class="badge ${p.active ? "badge-success" : "badge-warning"}">Code: ${escapeHtml(p.planCode)}</span>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        `;
+                    }
+
+                    const prevSchool = schoolSelect.value;
+                    schoolSelect.innerHTML = state.schools.length === 0
+                        ? `<option value="">No schools registered</option>`
+                        : state.schools.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.institutionCode)} — ${escapeHtml(s.institutionName)}</option>`).join("");
+                    if (prevSchool && state.schools.some((s) => s.id === prevSchool)) {
+                        schoolSelect.value = prevSchool;
+                    }
+
+                    const prevPlan = planSelect.value;
+                    planSelect.innerHTML = state.plans.length === 0
+                        ? `<option value="">No plans</option>`
+                        : state.plans.map((p) => `<option value="${escapeHtml(p.planCode)}">${escapeHtml(p.planName)} (${escapeHtml(p.planCode)})</option>`).join("");
+                    if (prevPlan && state.plans.some((p) => p.planCode === prevPlan)) {
+                        planSelect.value = prevPlan;
+                    }
+
+                    syncSelectedSchoolNote();
+                } catch (err) {
+                    showBanner("error", `Failed to load subscriptions: ${err.message}`);
+                }
+            }
+
+            schoolSelect.addEventListener("change", syncSelectedSchoolNote);
+
+            root.querySelector("#sa-assign-sub-form").addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const school = state.schools.find((s) => s.id === schoolSelect.value);
+                if (!school) {
+                    showToast("Select a school first.", "error");
+                    return;
+                }
+                const planCode = planSelect.value;
+                const durationDays = Number(root.querySelector("#sa-sub-days").value || 365);
+                const reason = root.querySelector("#sa-sub-reason").value.trim() || null;
+                const btn = root.querySelector("#sa-sub-submit-btn");
+                btn.disabled = true;
+                try {
+                    if (school.subscription?.id) {
+                        await apiRequest(`/subscriptions/${encodeURIComponent(school.subscription.id)}/renew`, {
+                            method: "POST",
+                            body: JSON.stringify({ planCode, durationDays, reason })
+                        });
+                        showBanner("success", `Renewed ${school.institutionName} on ${planCode} for ${durationDays} days.`);
+                    } else {
+                        await apiRequest("/subscriptions", {
+                            method: "POST",
+                            body: JSON.stringify({ institutionId: school.id, planCode, durationDays, autoRenew: false, reason })
+                        });
+                        showBanner("success", `Assigned ${planCode} to ${school.institutionName} for ${durationDays} days.`);
+                    }
+                    showToast("Subscription updated!", "success");
+                    root.querySelector("#sa-sub-reason").value = "";
+                    await loadAll();
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            root.querySelector("#sa-sub-ent-btn").addEventListener("click", async () => {
+                const schoolId = schoolSelect.value;
+                if (!schoolId) return;
+                entBox.hidden = false;
+                entBox.innerHTML = `<div class="empty-state">Loading effective entitlements...</div>`;
+                try {
+                    const res = await apiRequest(`/institutions/${encodeURIComponent(schoolId)}/entitlements`);
+                    const e = res.data;
+                    const list = e.entitlements || [];
+                    entBox.innerHTML = `
+                        <div class="sa-meta-strip">
+                            <span><strong>Effective Plan:</strong> ${escapeHtml(e.effectivePlanName)} (${escapeHtml(e.effectivePlanCode)})</span>
+                            <span><strong>Free Fallback:</strong> ${e.usingFreeFallback ? "Yes" : "No"}</span>
+                        </div>
+                        ${list.length === 0
+                            ? `<div class="empty-state">No explicit feature limits configured for this plan.</div>`
+                            : `<div class="table-responsive"><table class="data-table"><thead><tr><th>Feature</th><th>Enabled</th><th>Limit</th></tr></thead><tbody>
+                                ${list.map((f) => `<tr><td><code>${escapeHtml(f.featureCode)}</code></td><td>${f.enabled ? `<span class="badge badge-success">Yes</span>` : `<span class="badge badge-danger">No</span>`}</td><td>${f.limitValue != null ? escapeHtml(String(f.limitValue)) : "Unlimited"}</td></tr>`).join("")}
+                              </tbody></table></div>`}
+                    `;
+                } catch (err) {
+                    entBox.innerHTML = `<div class="sa-alert error">${escapeHtml(err.message)}</div>`;
+                }
+            });
+
+            root.querySelector("#sa-create-plan-form").addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const payload = {
+                    planCode: String(fd.get("planCode") || "").trim().toUpperCase(),
+                    planName: String(fd.get("planName") || "").trim(),
+                    priceAmount: Number(fd.get("priceAmount") || 0),
+                    currencyCode: String(fd.get("currencyCode") || "UGX").trim().toUpperCase(),
+                    billingInterval: String(fd.get("billingInterval") || "YEARLY"),
+                    description: String(fd.get("description") || "").trim() || null
+                };
+                const btn = root.querySelector("#sa-create-plan-btn");
+                btn.disabled = true;
+                try {
+                    await apiRequest("/subscription/plans", {
+                        method: "POST",
+                        body: JSON.stringify(payload)
+                    });
+                    e.target.reset();
+                    showBanner("success", `Subscription plan ${payload.planCode} created.`);
+                    showToast("Plan created!", "success");
+                    await loadAll();
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            root.querySelector("#sa-sub-refresh").addEventListener("click", loadAll);
+            loadAll();
+        }
     };
 }
 
-async function renderAuditLogsView() {
-    let logs = [
-        { createdAt: new Date().toISOString(), action: "INSTITUTION_CREATED", entityType: "Institution", level: "SUCCESS", reason: "Sample: Added T & T Junior School" },
-        { createdAt: new Date().toISOString(), action: "MARKS_APPROVED", entityType: "AssessmentResult", level: "INFO", reason: "Sample: Approved Term 1 Mathematics marks" }
-    ];
-    if (!authStore.isDemoMode()) {
-        try {
-            const res = await apiRequest("/super-admin/audit-logs?size=30");
-            logs = res.data.items || [];
-        } catch (err) { showToast(err.message, "error"); }
-    }
+// ==================== 5. FILTERABLE AUDIT LOGS ====================
+
+async function renderAuditLogsManager() {
     return {
         html: `
-            <section class="hero-banner"><div><h2>Audit Logs</h2><p>Track all platform and institutional security events.</p></div></section>
+            <section class="hero-banner">
+                <div>
+                    <h2>Security Audit Logs</h2>
+                    <p>Search and filter append-only platform and institutional audit events across STAR PLATFORM.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="sa-aud-refresh">🔄 Refresh</button>
+            </section>
+
+            <div id="sa-aud-banner"></div>
+
             <div class="glass-card">
-                <div class="card-header"><h3>🛡️ Security Audit Trail</h3></div>
+                <div class="card-header">
+                    <h3>🛡️ Audit Trail Filters</h3>
+                    <span class="badge badge-info" id="sa-aud-count">Loading...</span>
+                </div>
                 <div class="card-body">
+                    <div class="sa-filter-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="sa-aud-school">School</label>
+                            <select class="form-control" id="sa-aud-school">
+                                <option value="">All Schools &amp; Platform</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="sa-aud-level">Severity Level</label>
+                            <select class="form-control" id="sa-aud-level">
+                                <option value="">All Levels</option>
+                                ${AUDIT_LEVELS.map((l) => `<option value="${l}">${l}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="sa-aud-search">Search Action / Entity / Reason</label>
+                            <input type="search" class="form-control" id="sa-aud-search" placeholder="e.g. INSTITUTION, PAYMENT, PORTAL...">
+                        </div>
+                        <div class="form-group" style="display:flex;align-items:flex-end;">
+                            <button type="button" class="btn btn-primary btn-block" id="sa-aud-apply">Apply Filters</button>
+                        </div>
+                    </div>
+
+                    <div id="sa-aud-table-wrap">
+                        <div class="empty-state">Loading audit logs...</div>
+                    </div>
+
+                    <div class="sa-pagination" id="sa-aud-pagination" hidden>
+                        <button type="button" class="btn btn-ghost btn-sm" id="sa-aud-prev">← Previous</button>
+                        <span id="sa-aud-page-info">Page 1 of 1</span>
+                        <button type="button" class="btn btn-ghost btn-sm" id="sa-aud-next">Next →</button>
+                    </div>
+                </div>
+            </div>
+        `,
+        bind: (root) => {
+            const state = { page: 0, size: 25, totalPages: 1, schoolMap: new Map() };
+            const banner = root.querySelector("#sa-aud-banner");
+            const countBadge = root.querySelector("#sa-aud-count");
+            const schoolSelect = root.querySelector("#sa-aud-school");
+            const levelSelect = root.querySelector("#sa-aud-level");
+            const searchInput = root.querySelector("#sa-aud-search");
+            const tableWrap = root.querySelector("#sa-aud-table-wrap");
+            const pagBar = root.querySelector("#sa-aud-pagination");
+            const pageInfo = root.querySelector("#sa-aud-page-info");
+            const prevBtn = root.querySelector("#sa-aud-prev");
+            const nextBtn = root.querySelector("#sa-aud-next");
+
+            async function loadSchoolFilter() {
+                try {
+                    const res = await apiRequest("/super-admin/institutions?page=0&size=100");
+                    const items = parsePagination(res.data).items;
+                    items.forEach((s) => state.schoolMap.set(s.id, `${s.institutionCode} — ${s.institutionName}`));
+                    schoolSelect.innerHTML = `<option value="">All Schools &amp; Platform</option>` +
+                        items.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.institutionCode)} — ${escapeHtml(s.institutionName)}</option>`).join("");
+                } catch {
+                    // Non-blocking filter enrichment
+                }
+            }
+
+            async function loadLogs(targetPage = 0) {
+                state.page = Math.max(0, targetPage);
+                banner.innerHTML = "";
+                tableWrap.innerHTML = `<div class="empty-state">Loading audit logs...</div>`;
+                const params = new URLSearchParams({ page: String(state.page), size: String(state.size) });
+                if (schoolSelect.value) params.set("institutionId", schoolSelect.value);
+                if (levelSelect.value) params.set("level", levelSelect.value);
+                if (searchInput.value.trim()) params.set("search", searchInput.value.trim());
+
+                try {
+                    const res = await apiRequest(`/super-admin/audit-logs?${params.toString()}`);
+                    const paged = parsePagination(res.data);
+                    state.totalPages = Math.max(1, paged.totalPages);
+                    countBadge.textContent = `${paged.totalElements} event${paged.totalElements === 1 ? "" : "s"}`;
+
+                    if (paged.items.length === 0) {
+                        tableWrap.innerHTML = `<div class="empty-state">No audit logs match the selected filters.</div>`;
+                        pagBar.hidden = true;
+                        return;
+                    }
+
+                    tableWrap.innerHTML = `
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>School / Scope</th>
+                                        <th>Action</th>
+                                        <th>Entity</th>
+                                        <th>Description / Reason</th>
+                                        <th>Level</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${paged.items.map((l) => `
+                                        <tr>
+                                            <td style="white-space:nowrap;">${escapeHtml(formatDateTime(l.createdAt))}</td>
+                                            <td>${escapeHtml(l.institutionId ? (state.schoolMap.get(l.institutionId) || l.institutionId.slice(0, 8)) : "Platform")}</td>
+                                            <td><strong>${escapeHtml(l.action)}</strong></td>
+                                            <td>${escapeHtml(l.entityType)}</td>
+                                            <td>${escapeHtml(l.reason || "-")}</td>
+                                            <td>${auditLevelBadge(l.level)}</td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+
+                    pagBar.hidden = state.totalPages <= 1;
+                    pageInfo.textContent = `Page ${state.page + 1} of ${state.totalPages}`;
+                    prevBtn.disabled = state.page <= 0;
+                    nextBtn.disabled = state.page >= state.totalPages - 1;
+                } catch (err) {
+                    banner.innerHTML = `<div class="sa-alert error" role="alert">Failed to load audit logs: ${escapeHtml(err.message)}</div>`;
+                    tableWrap.innerHTML = `<div class="empty-state">Audit logs unavailable.</div>`;
+                }
+            }
+
+            root.querySelector("#sa-aud-apply").addEventListener("click", () => loadLogs(0));
+            root.querySelector("#sa-aud-refresh").addEventListener("click", () => loadLogs(state.page));
+            schoolSelect.addEventListener("change", () => loadLogs(0));
+            levelSelect.addEventListener("change", () => loadLogs(0));
+            searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") loadLogs(0); });
+            prevBtn.addEventListener("click", () => loadLogs(state.page - 1));
+            nextBtn.addEventListener("click", () => loadLogs(state.page + 1));
+
+            loadSchoolFilter().then(() => loadLogs(0));
+        }
+    };
+}
+
+// ==================== 6. INTERACTIVE SUPPORT TICKET RESOLUTION ====================
+
+async function renderSuperAdminSupportManager() {
+    return {
+        html: `
+            <section class="hero-banner">
+                <div>
+                    <h2>Help &amp; Support Management</h2>
+                    <p>Review, prioritize, and resolve institutional support tickets across STAR PLATFORM.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="sa-sup-refresh">🔄 Refresh</button>
+            </section>
+
+            <div id="sa-sup-banner"></div>
+
+            <div class="glass-card">
+                <div class="card-header">
+                    <h3>🎧 Platform Support Tickets</h3>
+                    <span class="badge badge-info" id="sa-sup-count">Loading...</span>
+                </div>
+                <div class="card-body">
+                    <div class="sa-filter-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="sa-sup-status">Filter Status</label>
+                            <select class="form-control" id="sa-sup-status">
+                                <option value="">All Statuses</option>
+                                ${TICKET_STATUSES.map((s) => `<option value="${s}">${s.replace("_", " ")}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="sa-sup-priority">Filter Priority</label>
+                            <select class="form-control" id="sa-sup-priority">
+                                <option value="">All Priorities</option>
+                                ${TICKET_PRIORITIES.map((p) => `<option value="${p}">${p}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="form-group" style="grid-column:span 2;">
+                            <label class="form-label" for="sa-sup-search">Search Reference / Subject / Category</label>
+                            <input type="search" class="form-control" id="sa-sup-search" placeholder="Search support tickets...">
+                        </div>
+                    </div>
+
+                    <div id="sa-sup-table-wrap">
+                        <div class="empty-state">Loading support tickets...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card" id="sa-sup-detail-card" hidden>
+                <div class="card-header">
+                    <h3 id="sa-sup-detail-title">Ticket Details</h3>
+                    <button type="button" class="btn btn-ghost btn-sm" id="sa-sup-detail-close">✕ Close</button>
+                </div>
+                <div class="card-body">
+                    <div class="sa-meta-strip" id="sa-sup-detail-meta"></div>
+                    <div class="comm-message-box" id="sa-sup-detail-desc" style="margin-bottom:var(--space-4);"></div>
+
+                    <form id="sa-sup-resolve-form" novalidate>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="sa-sup-new-status">Update Status <span class="req">*</span></label>
+                                <select class="form-control" id="sa-sup-new-status" name="status" required>
+                                    ${TICKET_STATUSES.map((s) => `<option value="${s}">${s.replace("_", " ")}</option>`).join("")}
+                                </select>
+                            </div>
+                            <div class="form-group full-width">
+                                <label class="form-label" for="sa-sup-notes">Resolution Notes</label>
+                                <textarea class="form-control" id="sa-sup-notes" name="resolutionNotes" rows="3" placeholder="Document steps taken or guidance for the school..."></textarea>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="sa-sup-save-btn">💾 Save Ticket Update</button>
+                    </form>
+                </div>
+            </div>
+        `,
+        bind: (root) => {
+            const state = { tickets: [], selectedId: null };
+            const banner = root.querySelector("#sa-sup-banner");
+            const countBadge = root.querySelector("#sa-sup-count");
+            const statusFilter = root.querySelector("#sa-sup-status");
+            const priorityFilter = root.querySelector("#sa-sup-priority");
+            const searchInput = root.querySelector("#sa-sup-search");
+            const tableWrap = root.querySelector("#sa-sup-table-wrap");
+            const detailCard = root.querySelector("#sa-sup-detail-card");
+            const detailTitle = root.querySelector("#sa-sup-detail-title");
+            const detailMeta = root.querySelector("#sa-sup-detail-meta");
+            const detailDesc = root.querySelector("#sa-sup-detail-desc");
+            const newStatusSelect = root.querySelector("#sa-sup-new-status");
+            const notesInput = root.querySelector("#sa-sup-notes");
+
+            function renderTable() {
+                const st = statusFilter.value;
+                const pr = priorityFilter.value;
+                const q = searchInput.value.trim().toLowerCase();
+                const filtered = state.tickets.filter((t) =>
+                    (!st || t.status === st)
+                    && (!pr || t.priority === pr)
+                    && (!q || (t.referenceNumber || "").toLowerCase().includes(q)
+                        || (t.subject || "").toLowerCase().includes(q)
+                        || (t.category || "").toLowerCase().includes(q))
+                );
+                countBadge.textContent = `${filtered.length} / ${state.tickets.length} ticket${state.tickets.length === 1 ? "" : "s"}`;
+
+                if (filtered.length === 0) {
+                    tableWrap.innerHTML = `<div class="empty-state">No support tickets match the current filter.</div>`;
+                    return;
+                }
+
+                tableWrap.innerHTML = `
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>Timestamp</th><th>Action</th><th>Entity</th><th>Description</th><th>Level</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th>Reference</th>
+                                    <th>Category</th>
+                                    <th>Subject</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Created</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
                             <tbody>
-                                ${logs.map(l => `
+                                ${filtered.map((t) => `
                                     <tr>
-                                        <td>${new Date(l.createdAt).toLocaleString()}</td>
-                                        <td><strong>${escapeHtml(l.action)}</strong></td>
-                                        <td>${escapeHtml(l.entityType)}</td>
-                                        <td>${escapeHtml(l.reason || "-")}</td>
-                                        <td><span class="badge ${l.level === "CRITICAL" ? "badge-danger" : l.level === "WARNING" ? "badge-warning" : "badge-success"}">${escapeHtml(l.level)}</span></td>
+                                        <td><strong>${escapeHtml(t.referenceNumber)}</strong></td>
+                                        <td>${escapeHtml(t.category)}</td>
+                                        <td>${escapeHtml(t.subject)}</td>
+                                        <td>${ticketPriorityBadge(t.priority)}</td>
+                                        <td>${ticketStatusBadge(t.status)}</td>
+                                        <td>${escapeHtml(formatDateTime(t.createdAt))}</td>
+                                        <td><button type="button" class="btn btn-primary btn-sm" data-sa-ticket="${escapeHtml(t.id)}">🛠️ Manage</button></td>
                                     </tr>
                                 `).join("")}
                             </tbody>
                         </table>
                     </div>
-                </div>
-            </div>
-        `
+                `;
+
+                tableWrap.querySelectorAll("[data-sa-ticket]").forEach((btn) => {
+                    btn.addEventListener("click", () => openTicket(btn.dataset.saTicket));
+                });
+            }
+
+            function openTicket(id) {
+                const t = state.tickets.find((item) => item.id === id);
+                if (!t) return;
+                state.selectedId = id;
+                detailCard.hidden = false;
+                detailTitle.textContent = `${t.referenceNumber} — ${t.subject}`;
+                detailMeta.innerHTML = `
+                    <span><strong>Category:</strong> ${escapeHtml(t.category)}</span>
+                    <span><strong>Priority:</strong> ${escapeHtml(t.priority)}</span>
+                    <span><strong>Status:</strong> ${escapeHtml(t.status)}</span>
+                    <span><strong>Submitted:</strong> ${escapeHtml(formatDateTime(t.createdAt))}</span>
+                    ${t.resolvedAt ? `<span><strong>Resolved:</strong> ${escapeHtml(formatDateTime(t.resolvedAt))}</span>` : ""}
+                `;
+                detailDesc.textContent = t.description || "";
+                newStatusSelect.value = t.status || "OPEN";
+                notesInput.value = t.resolutionNotes || "";
+                detailCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+
+            async function loadTickets() {
+                banner.innerHTML = "";
+                tableWrap.innerHTML = `<div class="empty-state">Loading support tickets...</div>`;
+                try {
+                    const res = await apiRequest("/support/tickets");
+                    state.tickets = res.data || [];
+                    renderTable();
+                    if (state.selectedId) {
+                        openTicket(state.selectedId);
+                    }
+                } catch (err) {
+                    banner.innerHTML = `<div class="sa-alert error" role="alert">Failed to load support tickets: ${escapeHtml(err.message)}</div>`;
+                    tableWrap.innerHTML = `<div class="empty-state">Unable to load tickets.</div>`;
+                }
+            }
+
+            root.querySelector("#sa-sup-resolve-form").addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.selectedId) return;
+                const btn = root.querySelector("#sa-sup-save-btn");
+                btn.disabled = true;
+                try {
+                    await apiRequest(`/support/tickets/${encodeURIComponent(state.selectedId)}/status`, {
+                        method: "PATCH",
+                        body: JSON.stringify({
+                            status: newStatusSelect.value,
+                            resolutionNotes: notesInput.value.trim() || null
+                        })
+                    });
+                    banner.innerHTML = `<div class="sa-alert success" role="alert">Support ticket updated successfully.</div>`;
+                    showToast("Support ticket updated!", "success");
+                    await loadTickets();
+                } catch (err) {
+                    banner.innerHTML = `<div class="sa-alert error" role="alert">${escapeHtml(err.message)}</div>`;
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            statusFilter.addEventListener("change", renderTable);
+            priorityFilter.addEventListener("change", renderTable);
+            searchInput.addEventListener("input", renderTable);
+            root.querySelector("#sa-sup-refresh").addEventListener("click", loadTickets);
+            root.querySelector("#sa-sup-detail-close").addEventListener("click", () => { detailCard.hidden = true; state.selectedId = null; });
+
+            loadTickets();
+        }
     };
 }
 
-async function renderSuperAdminSupportView() {
-    let tickets = [];
-    if (!authStore.isDemoMode()) {
-        try { tickets = (await apiRequest("/support/tickets")).data || []; } catch (err) { showToast(err.message, "error"); }
-    }
-    return {
-        html: `
-            <section class="hero-banner"><div><h2>Help & Support Management</h2><p>Review and resolve institutional support requests across STAR PLATFORM.</p></div></section>
-            <div class="glass-card">
-                <div class="card-header"><h3>🎧 Platform Support Tickets</h3></div>
-                <div class="card-body">
-                    ${tickets.length === 0 ? `<div class="empty-state">No open support tickets at the moment.</div>` : `
-                        <div class="table-responsive"><table class="data-table">
-                            <thead><tr><th>Ref</th><th>Category</th><th>Subject</th><th>Priority</th><th>Status</th></tr></thead>
-                            <tbody>${tickets.map(t => `<tr><td><strong>${escapeHtml(t.referenceNumber)}</strong></td><td>${escapeHtml(t.category)}</td><td>${escapeHtml(t.subject)}</td><td>${escapeHtml(t.priority)}</td><td><span class="badge badge-info">${escapeHtml(t.status)}</span></td></tr>`).join("")}</tbody>
-                        </table></div>`}
-                </div>
-            </div>
-        `
-    };
-}
+// ==================== 7. PLATFORM SETTINGS ====================
 
 async function renderPlatformSettingsView() {
     return {
         html: `
-            <section class="hero-banner"><div><h2>Platform Settings</h2><p>STAR PLATFORM v1.0.0 — Java 21 LTS &bull; Spring Boot 3.4.5 &bull; PostgreSQL 18 with Row-Level Security.</p></div></section>
+            <section class="hero-banner"><div><h2>Platform Settings</h2><p>STAR PLATFORM v1.0.0 — Java 21 LTS &bull; Spring Boot 3.4.5 &bull; PostgreSQL 18 with Forced Row-Level Security.</p></div></section>
             <div class="grid-2">
                 <div class="glass-card">
                     <div class="card-header"><h3>⚙️ System Information</h3></div>
                     <div class="card-body" style="line-height:2;">
                         <div><strong>Platform:</strong> STAR PLATFORM (Learn • Manage • Excel)</div>
                         <div><strong>Backend Stack:</strong> Java 21 LTS + Spring Boot 3.4.5</div>
-                        <div><strong>Database Engine:</strong> PostgreSQL 18 + Flyway Migrations (V1–V14)</div>
-                        <div><strong>Tenant Isolation:</strong> Spring Security JWT + PostgreSQL Forced RLS</div>
+                        <div><strong>Database Engine:</strong> PostgreSQL 18 + Flyway Migrations (V1–V15)</div>
+                        <div><strong>Tenant Isolation:</strong> Spring Security JWT + PostgreSQL Forced RLS (38 tables)</div>
                     </div>
                 </div>
                 <div class="glass-card">
