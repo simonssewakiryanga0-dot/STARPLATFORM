@@ -505,26 +505,66 @@ public class SuperAdminPaneFactory {
 
     public Node buildSupportTicketsView() {
         StackPane host = new StackPane(UiComponents.loadingBox("Loading support tickets..."));
+        loadSupportTicketsInto(host);
+        return host;
+    }
+
+    private void loadSupportTicketsInto(StackPane host) {
         UiComponents.runAsync(() -> UiComponents.extractList(api.listSupportTickets()), tickets -> {
             VBox page = new VBox(14);
             page.getChildren().add(UiComponents.heroBanner(
                     "Help & Support Desk",
-                    "Track and review support tickets submitted by registered schools."
+                    "Track, review, and resolve support tickets submitted by registered schools."
             ));
 
             TableView<JsonNode> table = UiComponents.buildTable(List.of(
-                    new UiComponents.ColumnSpec("Reference", n -> UiComponents.firstText(n, "referenceNumber"), 120),
-                    new UiComponents.ColumnSpec("Subject", n -> UiComponents.firstText(n, "subject"), 200),
-                    new UiComponents.ColumnSpec("Category", n -> UiComponents.firstText(n, "category"), 110),
-                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 90),
+                    new UiComponents.ColumnSpec("Reference", n -> UiComponents.firstText(n, "referenceNumber"), 115),
+                    new UiComponents.ColumnSpec("Subject", n -> UiComponents.firstText(n, "subject"), 190),
+                    new UiComponents.ColumnSpec("Category", n -> UiComponents.firstText(n, "category"), 100),
+                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 85),
                     new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100),
-                    new UiComponents.ColumnSpec("Created", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "createdAt")), 145)
+                    new UiComponents.ColumnSpec("Resolution Notes", n -> UiComponents.firstText(n, "resolutionNotes"), 175),
+                    new UiComponents.ColumnSpec("Created", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "createdAt")), 140)
             ), tickets, "No support tickets submitted yet.");
 
-            page.getChildren().add(UiComponents.glassCard("🎧 Support Tickets (" + tickets.size() + ")", table));
+            ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList(
+                    "OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"));
+            statusBox.setValue("RESOLVED");
+            TextField notesField = new TextField();
+            notesField.setPromptText("Resolution notes for the school...");
+            HBox.setHgrow(notesField, Priority.ALWAYS);
+
+            Button updateBtn = new Button("✅ Update Selected Ticket");
+            updateBtn.getStyleClass().add("btn-primary");
+            updateBtn.setOnAction(e -> {
+                JsonNode sel = table.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Ticket", "Please click a support ticket row first.");
+                    return;
+                }
+                String ticketId = UiComponents.firstText(sel, "id");
+                updateBtn.setDisable(true);
+                UiComponents.runAsync(
+                        () -> api.updateSupportTicketStatus(ticketId, statusBox.getValue(), notesField.getText()),
+                        updated -> {
+                            updateBtn.setDisable(false);
+                            UiComponents.showInfo("Ticket Updated",
+                                    UiComponents.firstText(updated, "referenceNumber") + " is now " + statusBox.getValue() + ".");
+                            loadSupportTicketsInto(host);
+                        },
+                        err -> {
+                            updateBtn.setDisable(false);
+                            UiComponents.showError("Update Failed", err.getMessage());
+                        }
+                );
+            });
+
+            HBox actionBar = new HBox(10, statusBox, notesField, updateBtn);
+            actionBar.setAlignment(Pos.CENTER_LEFT);
+
+            page.getChildren().add(UiComponents.glassCard("🎧 Support Tickets (" + tickets.size() + ")", new VBox(10, actionBar, table)));
             host.getChildren().setAll(page);
         }, ex -> host.getChildren().setAll(errorCard("Unable to load support tickets", ex)));
-        return host;
     }
 
     private BarChart<String, Number> buildSchoolsOverviewChart(

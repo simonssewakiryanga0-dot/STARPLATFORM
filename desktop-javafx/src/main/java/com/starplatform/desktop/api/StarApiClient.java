@@ -76,13 +76,49 @@ public class StarApiClient {
         return post("/super-admin/institutions", objectMapper.writeValueAsString(payload), true).path("data");
     }
 
+    public record PdfDocument(byte[] bytes, String filename) {
+    }
+
+    public static String resolvePrimaryRole(JsonNode userNode) {
+        if (userNode == null || userNode.isMissingNode() || userNode.isNull()) {
+            return "STUDENT";
+        }
+        if (userNode.path("superAdmin").asBoolean(false)) {
+            return "SUPER_ADMIN";
+        }
+        JsonNode rolesNode = userNode.path("roles");
+        boolean hasSchoolAdmin = false;
+        boolean hasTeacher = false;
+        boolean hasAccountant = false;
+        if (rolesNode.isArray()) {
+            for (JsonNode r : rolesNode) {
+                String role = r.asText("").trim().toUpperCase(java.util.Locale.ROOT);
+                if ("SUPER_ADMIN".equals(role) || "ROLE_SUPER_ADMIN".equals(role)) {
+                    return "SUPER_ADMIN";
+                }
+                if ("SCHOOL_ADMIN".equals(role) || "ROLE_SCHOOL_ADMIN".equals(role)) {
+                    hasSchoolAdmin = true;
+                } else if ("TEACHER".equals(role) || "LECTURER".equals(role) || "INSTRUCTOR".equals(role)
+                        || "ROLE_TEACHER".equals(role) || "ROLE_LECTURER".equals(role) || "ROLE_INSTRUCTOR".equals(role)) {
+                    hasTeacher = true;
+                } else if ("ACCOUNTANT".equals(role) || "ROLE_ACCOUNTANT".equals(role)) {
+                    hasAccountant = true;
+                }
+            }
+        }
+        if (hasSchoolAdmin) return "SCHOOL_ADMIN";
+        if (hasTeacher) return "TEACHER";
+        if (hasAccountant) return "ACCOUNTANT";
+        return "STUDENT";
+    }
+
     public JsonNode suspendInstitution(String institutionId, String reason) throws IOException, InterruptedException {
         String body = objectMapper.writeValueAsString(Map.of("reason", reason));
-        return post("/super-admin/institutions/" + institutionId + "/suspend", body, true).path("data");
+        return patch("/super-admin/institutions/" + institutionId + "/suspend", body, true).path("data");
     }
 
     public JsonNode activateInstitution(String institutionId) throws IOException, InterruptedException {
-        return post("/super-admin/institutions/" + institutionId + "/activate", "{}", true).path("data");
+        return patch("/super-admin/institutions/" + institutionId + "/activate", "{}", true).path("data");
     }
 
     public JsonNode listSubscriptionPlans() throws IOException, InterruptedException {
@@ -95,6 +131,15 @@ public class StarApiClient {
 
     public JsonNode listSupportTickets() throws IOException, InterruptedException {
         return get("/support/tickets", true).path("data");
+    }
+
+    public JsonNode updateSupportTicketStatus(String ticketId, String status, String resolutionNotes) throws IOException, InterruptedException {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("status", status);
+        if (resolutionNotes != null && !resolutionNotes.isBlank()) {
+            payload.put("resolutionNotes", resolutionNotes.trim());
+        }
+        return patch("/support/tickets/" + ticketId + "/status", objectMapper.writeValueAsString(payload), true).path("data");
     }
 
     // ------------------------------------------------------------------------
@@ -153,6 +198,10 @@ public class StarApiClient {
         return get("/library/resources", true).path("data");
     }
 
+    public JsonNode listNotifications() throws IOException, InterruptedException {
+        return get("/notifications", true).path("data");
+    }
+
     public JsonNode createAnnouncement(Map<String, Object> payload) throws IOException, InterruptedException {
         return post("/notifications/announcements", objectMapper.writeValueAsString(payload), true).path("data");
     }
@@ -163,6 +212,104 @@ public class StarApiClient {
 
     public JsonNode updateSchoolBranding(Map<String, Object> payload) throws IOException, InterruptedException {
         return patch("/institutions/current/branding", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public PdfDocument downloadStudentReportCardPdf(String studentId) throws IOException, InterruptedException {
+        return getPdf("/reports/students/" + studentId + "/pdf", "report-card-" + studentId + ".pdf");
+    }
+
+    // ------------------------------------------------------------------------
+    // Portal Account Provisioning (School Admin)
+    // ------------------------------------------------------------------------
+
+    public JsonNode getTeacherPortalAccount(String teacherId) throws IOException, InterruptedException {
+        return get("/teachers/" + teacherId + "/portal-account", true).path("data");
+    }
+
+    public JsonNode provisionTeacherPortalAccount(String teacherId, Map<String, Object> payload) throws IOException, InterruptedException {
+        String json = payload == null ? "{}" : objectMapper.writeValueAsString(payload);
+        return post("/teachers/" + teacherId + "/portal-account", json, true).path("data");
+    }
+
+    public JsonNode resetTeacherPortalPassword(String teacherId, Map<String, Object> payload) throws IOException, InterruptedException {
+        String json = payload == null ? "{}" : objectMapper.writeValueAsString(payload);
+        return post("/teachers/" + teacherId + "/portal-account/reset-password", json, true).path("data");
+    }
+
+    public JsonNode updateTeacherPortalAccountStatus(String teacherId, String status) throws IOException, InterruptedException {
+        return patch("/teachers/" + teacherId + "/portal-account/status",
+                objectMapper.writeValueAsString(Map.of("status", status)), true).path("data");
+    }
+
+    public JsonNode getStudentPortalAccount(String studentId) throws IOException, InterruptedException {
+        return get("/students/" + studentId + "/portal-account", true).path("data");
+    }
+
+    public JsonNode provisionStudentPortalAccount(String studentId, Map<String, Object> payload) throws IOException, InterruptedException {
+        String json = payload == null ? "{}" : objectMapper.writeValueAsString(payload);
+        return post("/students/" + studentId + "/portal-account", json, true).path("data");
+    }
+
+    public JsonNode resetStudentPortalPassword(String studentId, Map<String, Object> payload) throws IOException, InterruptedException {
+        String json = payload == null ? "{}" : objectMapper.writeValueAsString(payload);
+        return post("/students/" + studentId + "/portal-account/reset-password", json, true).path("data");
+    }
+
+    public JsonNode updateStudentPortalAccountStatus(String studentId, String status) throws IOException, InterruptedException {
+        return patch("/students/" + studentId + "/portal-account/status",
+                objectMapper.writeValueAsString(Map.of("status", status)), true).path("data");
+    }
+
+    // ------------------------------------------------------------------------
+    // Live Teacher Portal (Strictly JWT-Scoped /api/v1/portal/teacher/me)
+    // ------------------------------------------------------------------------
+
+    public JsonNode getTeacherPortalOverview() throws IOException, InterruptedException {
+        return get("/portal/teacher/me", true).path("data");
+    }
+
+    public JsonNode createTeacherAttendanceSession(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/portal/teacher/me/attendance/sessions", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public JsonNode submitTeacherAttendanceRecords(String sessionId, Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/portal/teacher/me/attendance/sessions/" + sessionId + "/records",
+                objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public JsonNode getTeacherAttendanceSessionSummary(String sessionId) throws IOException, InterruptedException {
+        return get("/portal/teacher/me/attendance/sessions/" + sessionId, true).path("data");
+    }
+
+    public JsonNode enterTeacherMarks(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/portal/teacher/me/marks", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    // ------------------------------------------------------------------------
+    // Live Student Portal (Strictly JWT-Scoped /api/v1/portal/student/me)
+    // ------------------------------------------------------------------------
+
+    public JsonNode getStudentPortalOverview() throws IOException, InterruptedException {
+        return get("/portal/student/me", true).path("data");
+    }
+
+    public PdfDocument downloadOwnReportCardPdf(String enrollmentId, String academicPeriodId) throws IOException, InterruptedException {
+        StringBuilder path = new StringBuilder("/portal/student/me/report-card/pdf");
+        boolean hasQuery = false;
+        if (enrollmentId != null && !enrollmentId.isBlank()) {
+            path.append("?enrollmentId=").append(URLEncoder.encode(enrollmentId.trim(), StandardCharsets.UTF_8));
+            hasQuery = true;
+        }
+        if (academicPeriodId != null && !academicPeriodId.isBlank()) {
+            path.append(hasQuery ? "&" : "?")
+                    .append("academicPeriodId=").append(URLEncoder.encode(academicPeriodId.trim(), StandardCharsets.UTF_8));
+        }
+        return getPdf(path.toString(), "star-report-card.pdf");
+    }
+
+    public PdfDocument downloadOwnPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
+        return getPdf("/portal/student/me/finance/payments/" + paymentId + "/receipt/pdf",
+                "star-receipt-" + paymentId + ".pdf");
     }
 
     public void logout() {
@@ -210,6 +357,60 @@ public class StarApiClient {
             builder.header("Authorization", "Bearer " + accessToken);
         }
         return builder;
+    }
+
+    private PdfDocument getPdf(String path, String fallbackFilename) throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(25))
+                .header("Accept", "application/pdf, application/json")
+                .header("X-Request-ID", UUID.randomUUID().toString())
+                .GET();
+        if (accessToken != null) {
+            builder.header("Authorization", "Bearer " + accessToken);
+        }
+
+        HttpResponse<byte[]> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+        byte[] body = response.body() == null ? new byte[0] : response.body();
+        if (response.statusCode() >= 400) {
+            String message = "PDF download failed (" + response.statusCode() + ")";
+            try {
+                String text = new String(body, StandardCharsets.UTF_8);
+                if (!text.isBlank()) {
+                    JsonNode root = objectMapper.readTree(text);
+                    message = root.path("message").asText(message);
+                }
+            } catch (Exception ignored) {
+                // Keep HTTP status message
+            }
+            throw new IOException(message);
+        }
+
+        String filename = extractFilename(response.headers().firstValue("Content-Disposition").orElse(""), fallbackFilename);
+        return new PdfDocument(body, filename);
+    }
+
+    private static String extractFilename(String contentDisposition, String fallback) {
+        if (contentDisposition == null || contentDisposition.isBlank()) {
+            return fallback;
+        }
+        int idx = contentDisposition.indexOf("filename=");
+        if (idx < 0) {
+            return fallback;
+        }
+        String raw = contentDisposition.substring(idx + "filename=".length()).trim();
+        if (raw.startsWith("\"")) {
+            int end = raw.indexOf('"', 1);
+            if (end > 1) {
+                raw = raw.substring(1, end);
+            }
+        } else {
+            int semi = raw.indexOf(';');
+            if (semi > 0) {
+                raw = raw.substring(0, semi).trim();
+            }
+        }
+        return raw.isBlank() ? fallback : raw;
     }
 
     private JsonNode send(HttpRequest request) throws IOException, InterruptedException {

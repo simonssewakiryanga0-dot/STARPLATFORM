@@ -319,6 +319,41 @@ public final class UiComponents {
         return iso.length() >= 19 ? iso.substring(0, 19).replace('T', ' ') : iso;
     }
 
+    public static long extractTotalCount(JsonNode dataNode) {
+        if (dataNode == null || dataNode.isMissingNode() || dataNode.isNull()) {
+            return 0L;
+        }
+        JsonNode pagination = dataNode.path("pagination");
+        if (pagination.isObject() && pagination.has("totalElements")) {
+            return pagination.path("totalElements").asLong(0L);
+        }
+        if (dataNode.has("totalElements")) {
+            return dataNode.path("totalElements").asLong(0L);
+        }
+        return extractList(dataNode).size();
+    }
+
+    public static void savePdfWithChooser(javafx.stage.Window ownerWindow, byte[] pdfBytes, String suggestedFilename) {
+        if (pdfBytes == null || pdfBytes.length == 0) {
+            showError("Empty PDF", "The server returned an empty PDF document.");
+            return;
+        }
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Save Official STAR PLATFORM PDF");
+        chooser.setInitialFileName(suggestedFilename == null || suggestedFilename.isBlank() ? "document.pdf" : suggestedFilename);
+        chooser.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("PDF Document (*.pdf)", "*.pdf"));
+        java.io.File target = chooser.showSaveDialog(ownerWindow);
+        if (target == null) {
+            return;
+        }
+        try {
+            java.nio.file.Files.write(target.toPath(), pdfBytes);
+            showInfo("PDF Saved", "Saved official PDF to:\n" + target.getAbsolutePath());
+        } catch (Exception ex) {
+            showError("Save Failed", "Unable to write PDF file: " + ex.getMessage());
+        }
+    }
+
     public static void showInfo(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle(title);
