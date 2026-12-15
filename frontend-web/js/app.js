@@ -5,6 +5,7 @@ import { renderLoginView } from "./modules/loginView.js";
 import { renderSuperAdminRoute } from "./modules/superAdminViews.js";
 import { renderSchoolAdminRoute } from "./modules/schoolAdminViews.js";
 import { renderRolePortalRoute } from "./modules/rolePortals.js";
+import { renderAdminProfileView } from "./modules/adminProfileView.js";
 import { showToast } from "./components/toast.js";
 import { flushOfflineQueue } from "./core/offlineQueue.js";
 
@@ -40,9 +41,42 @@ window.addEventListener("offline", () => {
 });
 let currentRoute = null;
 
+function showLoginAndLockHistory() {
+    currentRoute = null;
+    try {
+        window.history.replaceState({ auth: false }, "", "#login");
+    } catch {
+        // Ignore history restrictions
+    }
+    renderLoginView({
+        onLoginSuccess: () => {
+            const defaultRoute = getDefaultRoute();
+            try {
+                window.history.replaceState({ auth: true, route: defaultRoute }, "", `#${defaultRoute}`);
+            } catch {
+                // Ignore
+            }
+            navigate(defaultRoute);
+        }
+    });
+}
+
+// Prevent browser Back/Forward from exposing any authenticated screen after logout
+window.addEventListener("popstate", () => {
+    if (!authStore.isAuthenticated()) {
+        showLoginAndLockHistory();
+    }
+});
+
+window.addEventListener("hashchange", () => {
+    if (!authStore.isAuthenticated()) {
+        showLoginAndLockHistory();
+    }
+});
+
 async function navigate(route) {
     if (!authStore.isAuthenticated()) {
-        renderLoginView({ onLoginSuccess: () => navigate(getDefaultRoute()) });
+        showLoginAndLockHistory();
         return;
     }
 
@@ -50,8 +84,16 @@ async function navigate(route) {
     const targetRoute = route || getDefaultRoute();
     currentRoute = targetRoute;
 
+    try {
+        window.history.replaceState({ auth: true, route: targetRoute }, "", `#${targetRoute}`);
+    } catch {
+        // Ignore
+    }
+
     let view;
-    if (role === "SUPER_ADMIN") {
+    if ((targetRoute === "sa-profile" && role === "SUPER_ADMIN") || (targetRoute === "sc-profile" && role === "SCHOOL_ADMIN")) {
+        view = await renderAdminProfileView();
+    } else if (role === "SUPER_ADMIN") {
         view = await renderSuperAdminRoute(targetRoute, navigate);
     } else if (role === "TEACHER" || role === "STUDENT" || targetRoute.startsWith("tc-") || targetRoute.startsWith("st-")) {
         view = await renderRolePortalRoute(targetRoute);
@@ -78,6 +120,9 @@ function getDefaultRoute() {
 }
 
 async function handleLogout() {
+    if (!confirm("Are you sure you want to log out of STAR PLATFORM?")) {
+        return;
+    }
     if (!authStore.isDemoMode()) {
         try {
             await apiRequest("/auth/logout", { method: "POST" });
@@ -87,7 +132,7 @@ async function handleLogout() {
     }
     authStore.clear();
     showToast("You have been logged out securely.", "info");
-    renderLoginView({ onLoginSuccess: () => navigate(getDefaultRoute()) });
+    showLoginAndLockHistory();
 }
 
 // Boot application

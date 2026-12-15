@@ -13,6 +13,7 @@ export const ROLE_MENUS = {
         { id: "sa-subscriptions", label: "Subscriptions & Plans", icon: "👑" },
         { id: "sa-audit", label: "Audit Logs", icon: "🛡️" },
         { id: "sa-support", label: "Help & Support", icon: "🎧" },
+        { id: "sa-profile", label: "My Profile", icon: "👤" },
         { id: "sa-settings", label: "Settings", icon: "⚙️" }
     ],
     SCHOOL_ADMIN: [
@@ -29,6 +30,7 @@ export const ROLE_MENUS = {
         { id: "sc-library", label: "Library Management", icon: "📖" },
         { id: "sc-notifications", label: "Notifications", icon: "📢" },
         { id: "sc-settings", label: "School Settings", icon: "⚙️" },
+        { id: "sc-profile", label: "My Profile", icon: "👤" },
         { id: "sc-support", label: "Help & Support", icon: "❓" }
     ],
     TEACHER: [
@@ -80,14 +82,26 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
             </div>
         `;
 
+    const profileRoute = role === "SUPER_ADMIN"
+        ? "sa-profile"
+        : role === "SCHOOL_ADMIN"
+            ? "sc-profile"
+            : role === "TEACHER"
+                ? "tc-profile"
+                : role === "STUDENT"
+                    ? "st-profile"
+                    : null;
+
     const topbarRightHtml = isSuperAdmin
         ? `
             <span class="pill-badge hide-on-mobile">👑 Super Admin</span>
-            <span class="pill-badge" style="background:#e3f2fd;color:#0d47a1;">👤 ${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</span>
+            <button type="button" class="pill-badge topbar-account-btn" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">👤 ${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}</button>
+            <button type="button" id="btn-topbar-logout" class="btn btn-danger btn-sm">🚪 Logout</button>
         `
         : `
             <span class="pill-badge hide-on-mobile">📅 2026 – 2027 | Term 1</span>
-            <span class="pill-badge" style="background:#e3f2fd;color:#0d47a1;">👤 Welcome, ${escapeHtml(user.firstName)}</span>
+            <button type="button" class="pill-badge topbar-account-btn" ${profileRoute ? `data-route="${profileRoute}"` : ""} title="My Profile">👤 ${escapeHtml(user.firstName)}</button>
+            <button type="button" id="btn-topbar-logout" class="btn btn-danger btn-sm">🚪 Logout</button>
         `;
 
     const demoBanner = authStore.isDemoMode()
@@ -146,6 +160,7 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
     document.getElementById("mobile-menu-btn").addEventListener("click", () => toggleMenu(true));
     backdrop.addEventListener("click", () => toggleMenu(false));
     document.getElementById("btn-logout").addEventListener("click", onLogout);
+    document.getElementById("btn-topbar-logout")?.addEventListener("click", onLogout);
 
     app.querySelectorAll("[data-route]").forEach(btn => {
         btn.addEventListener("click", () => {

@@ -9,6 +9,7 @@ public record AuthenticatedUserDto(
         String lastName,
         String username,
         String email,
+        String phoneNumber,
         String profileImageKey,
         boolean superAdmin,
         List<String> roles,
@@ -16,4 +17,20 @@ public record AuthenticatedUserDto(
         UUID institutionId,
         InstitutionSummaryDto institution
 ) {
+    public AuthenticatedUserDto(
+            UUID id,
+            String firstName,
+            String lastName,
+            String username,
+            String email,
+            String profileImageKey,
+            boolean superAdmin,
+            List<String> roles,
+            List<String> permissions,
+            UUID institutionId,
+            InstitutionSummaryDto institution
+    ) {
+        this(id, firstName, lastName, username, email, null, profileImageKey,
+                superAdmin, roles, permissions, institutionId, institution);
+    }
 }

@@ -273,12 +273,7 @@ public class StarDesktopApp extends Application {
         Button logoutBtn = new Button("🚪   Logout");
         logoutBtn.getStyleClass().add("btn-danger");
         logoutBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setOnAction(e -> {
-            UiComponents.runAsync(() -> {
-                apiClient.logout();
-                return true;
-            }, ok -> showLoginScene(), err -> showLoginScene());
-        });
+        logoutBtn.setOnAction(e -> confirmAndLogout());
 
         Region stripeWhite = new Region();
         stripeWhite.getStyleClass().add("sidebar-stripe-white");
@@ -361,7 +356,11 @@ public class StarDesktopApp extends Application {
         Label datePill = new Label("📅  " + todayStr);
         datePill.getStyleClass().add("date-pill");
 
-        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill);
+        Button topLogoutBtn = new Button("🚪 Logout");
+        topLogoutBtn.getStyleClass().add("btn-danger");
+        topLogoutBtn.setOnAction(e -> confirmAndLogout());
+
+        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill, topLogoutBtn);
         rightPill.setAlignment(Pos.CENTER_RIGHT);
         rightPill.setPadding(new Insets(8, 14, 8, 14));
         rightPill.getStyleClass().add("top-glass-pill");
@@ -420,6 +419,36 @@ public class StarDesktopApp extends Application {
         wrapper.setPadding(new Insets(2, 8, 18, 2));
         contentScroll.setContent(wrapper);
         contentScroll.setVvalue(0);
+    }
+
+    private void confirmAndLogout() {
+        javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(
+                javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                "Are you sure you want to log out of STAR PLATFORM?",
+                javafx.scene.control.ButtonType.CANCEL,
+                javafx.scene.control.ButtonType.OK
+        );
+        confirm.setTitle("Confirm Logout");
+        confirm.setHeaderText(null);
+        confirm.showAndWait().ifPresent(btn -> {
+            if (btn == javafx.scene.control.ButtonType.OK) {
+                UiComponents.runAsync(() -> {
+                    apiClient.logout();
+                    return true;
+                }, ok -> clearSessionAndReturnToLogin(), err -> clearSessionAndReturnToLogin());
+            }
+        });
+    }
+
+    private void clearSessionAndReturnToLogin() {
+        this.superAdminViews = null;
+        this.schoolAdminViews = null;
+        this.teacherViews = null;
+        this.studentViews = null;
+        this.activeRoute = null;
+        this.primaryRole = null;
+        this.navButtons.clear();
+        showLoginScene();
     }
 
     private void attachStylesheet(Scene scene) {

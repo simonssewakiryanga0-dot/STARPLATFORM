@@ -1741,3 +1741,16 @@
     align-items: center;
     gap: 12px;
 }
+
+.topbar-account-btn {
+    background: #e3f2fd;
+    color: #0d47a1;
+    border: 1px solid rgba(13, 71, 161, 0.2);
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 700;
+}
+
+.topbar-account-btn:hover {
+    background: #d0e7ff;
+}
