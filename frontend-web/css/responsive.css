@@ -12,11 +12,13 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .grid-3 {
+    .grid-3,
+    .pp-grid-3 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .grid-2-1 {
+    .grid-2-1,
+    .pp-grid-sidebar {
         grid-template-columns: 1fr;
     }
 }
@@ -71,6 +73,10 @@
 
     .grid-2,
     .grid-3,
+    .pp-grid-3,
+    .pp-grid-2,
+    .pp-children-cards-grid,
+    .pp-report-meta-grid,
     .form-grid,
     .attendance-filter-grid,
     .marks-selector-grid,

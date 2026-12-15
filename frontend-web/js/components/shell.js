@@ -51,9 +51,14 @@ export const ROLE_MENUS = {
         { id: "st-profile", label: "My Profile", icon: "👤" }
     ],
     PARENT: [
-        { id: "pr-dashboard", label: "Parent Dashboard", icon: "🏠" },
-        { id: "pr-invoices", label: "Fee Invoices", icon: "🧾" },
-        { id: "pr-payments", label: "Payments & Receipts", icon: "💳" }
+        { id: "parent-dashboard", label: "Dashboard", icon: "🏠" },
+        { id: "parent-children", label: "My Children", icon: "👨‍👩‍👧‍👦" },
+        { id: "parent-results", label: "Results & Report Cards", icon: "📋" },
+        { id: "parent-attendance", label: "Attendance", icon: "📅" },
+        { id: "parent-finance", label: "Fees & Payments", icon: "💰" },
+        { id: "parent-library", label: "Library Loans", icon: "📖" },
+        { id: "parent-notices", label: "School Notices", icon: "📢" },
+        { id: "parent-support", label: "Help & Support", icon: "❓" }
     ],
     ACCOUNTANT: [
         { id: "sc-finance", label: "Finance Dashboard", icon: "💰" },
@@ -111,13 +116,17 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
                 ? "tc-profile"
                 : role === "STUDENT"
                     ? "st-profile"
-                    : null;
+                    : role === "PARENT"
+                        ? "parent-profile"
+                        : null;
 
     const bellRoute = isSuperAdmin
         ? "sa-audit"
         : role === "SCHOOL_ADMIN"
             ? "sc-notifications"
-            : null;
+            : role === "PARENT"
+                ? "parent-notices"
+                : null;
 
     const topbarRightHtml = isSuperAdmin
         ? `
@@ -212,7 +221,7 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
                     if (blobUrl && avatarImg.isConnected) {
                         avatarImg.src = blobUrl;
                     }
-                }).catch(() => {});
+                }).catch(() => { });
             }
         } else if (!isSuperAdmin) {
             const avatarImg = document.getElementById("topbar-user-avatar");
@@ -224,7 +233,7 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
                         avatarImg.style.display = "inline-block";
                         if (avatarIcon) avatarIcon.style.display = "none";
                     }
-                }).catch(() => {});
+                }).catch(() => { });
             }
 
             // Load school's own official logo crest & campus gallery backdrop (strictly isolated to own school)
