@@ -4,7 +4,7 @@
 -- within their school, enforced by PostgreSQL Forced Row-Level Security (RLS).
 -- ============================================================================
 
-INSERT INTO roles (role_name, role_scope, description, is_system)
+INSERT INTO roles (role_name, role_scope, description, is_system_role)
 VALUES ('PARENT', 'INSTITUTION', 'Parent or guardian viewing linked children, fee balances, and receipts', TRUE)
 ON CONFLICT (role_name) DO NOTHING;
 
