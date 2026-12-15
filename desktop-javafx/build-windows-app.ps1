@@ -13,17 +13,16 @@ $ErrorActionPreference = "Stop"
 $desktopDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $desktopDir
 
-# Locate JDK 21 with jpackage
-if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\jpackage.exe"))) {
-    $candidateJdk = Join-Path $env:USERPROFILE ".jdks\ms-21.0.12.1"
-    if (Test-Path (Join-Path $candidateJdk "bin\jpackage.exe")) {
-        $env:JAVA_HOME = $candidateJdk
-    }
-}
-$jpackageExe = Join-Path $env:JAVA_HOME "bin\jpackage.exe"
-if (-not (Test-Path $jpackageExe)) {
+# Locate JDK 21 with jpackage (required for JavaFX 21 runtime compatibility)
+$candidateJdk21 = Join-Path $env:USERPROFILE ".jdks\ms-21.0.12.1"
+if (Test-Path (Join-Path $candidateJdk21 "bin\jpackage.exe")) {
+    $env:JAVA_HOME = $candidateJdk21
+} elseif (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\jpackage.exe"))) {
     throw "JDK 21 jpackage.exe not found. Set JAVA_HOME to a JDK 21 installation."
 }
+$env:PATH = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:PATH
+$jpackageExe = Join-Path $env:JAVA_HOME "bin\jpackage.exe"
+Write-Host "Using JDK: $env:JAVA_HOME ($(& $jpackageExe --version))"
 
 # Locate Maven
 $mvnCmd = (Get-Command mvn -ErrorAction SilentlyContinue).Source
