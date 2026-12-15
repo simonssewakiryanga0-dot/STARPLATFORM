@@ -17,34 +17,41 @@
 
     /* Secondary Accent — Star Red */
     --star-red-700: #b71c1c;
-    --star-red-600: #d50000;
-    --star-red-500: #ff1744;
+    --star-red-600: #d32f2f;
+    --star-red-500: #ff3b30;
     --star-red-100: #ffebee;
 
-    /* Semantic Status Gradients (Matching Approved Mockups) */
-    --grad-blue:   linear-gradient(135deg, #0d47a1 0%, #1976d2 65%, #2196f3 100%);
-    --grad-red:    linear-gradient(135deg, #c62828 0%, #e53935 60%, #ff1744 100%);
-    --grad-green:  linear-gradient(135deg, #1b873f 0%, #2e7d32 55%, #43a047 100%);
-    --grad-orange: linear-gradient(135deg, #e65100 0%, #f57c00 60%, #ffa726 100%);
-    --grad-purple: linear-gradient(135deg, #5e35b1 0%, #7b1fa2 60%, #ab47bc 100%);
-    --grad-sidebar: linear-gradient(180deg, #0b46b5 0%, #09358c 45%, #062568 100%);
+    /* Semantic Glossy Gradients (Matching Approved Mockups 01-39) */
+    --grad-blue:        linear-gradient(180deg, #1e88e5 0%, #0d47a1 58%, #08327a 100%);
+    --grad-blue-header: linear-gradient(180deg, #1a78e0 0%, #0d47a1 56%, #093580 100%);
+    --grad-blue-table:  linear-gradient(180deg, #1565c0 0%, #0a3d91 100%);
+    --grad-red:         linear-gradient(180deg, #ff3b30 0%, #e53935 50%, #c62828 100%);
+    --grad-green:       linear-gradient(180deg, #2ecc71 0%, #1b9a4b 54%, #147a3a 100%);
+    --grad-orange:      linear-gradient(180deg, #ffa726 0%, #f57c00 55%, #d84315 100%);
+    --grad-purple:      linear-gradient(180deg, #9c4dcc 0%, #7b1fa2 56%, #5e178a 100%);
+    --grad-sidebar:     linear-gradient(180deg, #041d4d 0%, #0b3d91 48%, #0d47a1 100%);
 
-    /* Glassmorphism Surfaces */
-    --bg-canvas: linear-gradient(135deg, #d8ecff 0%, #eef6ff 45%, #dbeafe 100%);
-    --glass-bg: rgba(255, 255, 255, 0.86);
-    --glass-bg-strong: rgba(255, 255, 255, 0.94);
-    --glass-border: rgba(255, 255, 255, 0.85);
-    --glass-outline: rgba(13, 71, 161, 0.14);
-    --shadow-card: 0 8px 24px rgba(11, 61, 145, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --shadow-kpi: 0 10px 22px rgba(8, 45, 117, 0.22);
-    --shadow-btn: 0 4px 12px rgba(13, 71, 161, 0.28);
+    /* Glassmorphism Surfaces & Specular Highlights */
+    --bg-canvas: linear-gradient(155deg, #d6e9ff 0%, #eef6ff 42%, #dcecff 100%);
+    --glass-bg: rgba(255, 255, 255, 0.92);
+    --glass-bg-strong: rgba(255, 255, 255, 0.96);
+    --glass-border: #cfe0fc;
+    --glass-outline: rgba(13, 71, 161, 0.18);
+    --gloss-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    --shadow-card: 0 8px 24px rgba(8, 45, 117, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --shadow-kpi: 0 10px 22px rgba(8, 45, 117, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    --shadow-btn: 0 4px 12px rgba(13, 71, 161, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+    --shadow-btn-red: 0 5px 14px rgba(198, 40, 40, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.40);
+    --shadow-btn-green: 0 4px 12px rgba(20, 122, 58, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+    --shadow-btn-purple: 0 4px 12px rgba(94, 23, 138, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+    --shadow-btn-orange: 0 4px 12px rgba(216, 67, 21, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38);
 
     /* Neutrals & Typography */
     --white: #ffffff;
-    --text-primary: #0f2544;
-    --text-secondary: #415a77;
-    --text-muted: #6c7f99;
-    --border-subtle: #d6e4f5;
+    --text-primary: #0c2344;
+    --text-secondary: #37506e;
+    --text-muted: #5d738f;
+    --border-subtle: #cfe0fc;
 
     --font-sans: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
 

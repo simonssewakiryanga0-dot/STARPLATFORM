@@ -14,11 +14,30 @@
     padding: var(--space-5);
     color: var(--white);
     box-shadow: var(--shadow-kpi);
+    border: 1px solid rgba(255, 255, 255, 0.34);
     display: flex;
     align-items: center;
     gap: var(--space-4);
     position: relative;
     overflow: hidden;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.kpi-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 50% 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 100%);
+    pointer-events: none;
+}
+
+.kpi-card:hover {
+    transform: translateY(-2px);
+}
+
+.kpi-card > * {
+    position: relative;
+    z-index: 1;
 }
 
 .kpi-card.blue   { background: var(--grad-blue); }
@@ -70,30 +89,65 @@
     gap: var(--space-5);
 }
 
-/* Glassmorphism Panel */
+/* Glassmorphism Panel with Glossy Royal Blue Numbered Section Header (Mockups 01-39) */
 .glass-card {
     background: var(--glass-bg);
     backdrop-filter: blur(12px);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
+    border: 1.5px solid #cfe0fc;
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
     overflow: hidden;
 }
 
 .card-header {
-    background: var(--grad-blue);
+    background: var(--grad-blue-header);
     color: var(--white);
-    padding: 12px var(--space-5);
+    padding: 11px var(--space-5);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    border-bottom: 1px solid rgba(4, 29, 77, 0.18);
+    box-shadow: var(--gloss-inset);
+    position: relative;
+}
+
+.card-header::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 52% 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 100%);
+    pointer-events: none;
+}
+
+.card-header > * {
+    position: relative;
+    z-index: 1;
 }
 
 .card-header h3 {
     margin: 0;
     font-size: 1rem;
-    font-weight: 700;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: var(--white);
+    text-shadow: 0 1px 2px rgba(4, 29, 77, 0.35);
+}
+
+.card-header .btn-ghost {
+    background: rgba(255, 255, 255, 0.18);
+    color: var(--white);
+    border: 1px solid rgba(255, 255, 255, 0.42);
+}
+
+.card-header .btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.card-header .badge-info {
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--royal-blue-900);
+    border-color: rgba(255, 255, 255, 0.95);
 }
 
 .card-body {
@@ -133,30 +187,33 @@
     font-size: 1.5rem;
 }
 
-/* Buttons */
+/* Glossy Multi-Color Action Buttons (Matching Approved Mockups 01-39) */
 .btn {
-    border: none;
+    border: 1px solid transparent;
     border-radius: var(--radius-pill);
     padding: 10px 18px;
     min-height: 42px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    transition: transform 0.12s ease, opacity 0.15s ease;
+    transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
 }
 
-.btn:hover { opacity: 0.94; transform: translateY(-1px); }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; filter: none; }
 
-.btn-primary { background: var(--grad-blue); color: var(--white); box-shadow: var(--shadow-btn); }
-.btn-danger  { background: var(--grad-red); color: var(--white); }
-.btn-success { background: var(--grad-green); color: var(--white); }
-.btn-warning { background: var(--grad-orange); color: var(--white); }
-.btn-ghost   { background: #e8eff8; color: var(--royal-blue-900); }
-.btn-sm      { min-height: 34px; padding: 6px 12px; font-size: 0.82rem; }
+.btn-primary { background: var(--grad-blue);   color: var(--white); border-color: rgba(255, 255, 255, 0.28); box-shadow: var(--shadow-btn); }
+.btn-danger  { background: var(--grad-red);    color: var(--white); border-color: rgba(255, 255, 255, 0.28); box-shadow: var(--shadow-btn-red); }
+.btn-success { background: var(--grad-green);  color: var(--white); border-color: rgba(255, 255, 255, 0.28); box-shadow: var(--shadow-btn-green); }
+.btn-purple  { background: var(--grad-purple); color: var(--white); border-color: rgba(255, 255, 255, 0.28); box-shadow: var(--shadow-btn-purple); }
+.btn-warning { background: var(--grad-orange); color: var(--white); border-color: rgba(255, 255, 255, 0.28); box-shadow: var(--shadow-btn-orange); }
+.btn-outline { background: var(--white);       color: var(--royal-blue-800); border-color: #b7d2fa; box-shadow: 0 2px 6px rgba(13, 71, 161, 0.08); }
+.btn-outline:hover { background: var(--royal-blue-50); }
+.btn-ghost   { background: #e8f1fd;            color: var(--royal-blue-900); border-color: #cfe0fc; }
+.btn-sm      { min-height: 34px; padding: 6px 13px; font-size: 0.82rem; }
 .btn-block   { width: 100%; }
 
 /* Forms */
@@ -248,11 +305,12 @@
     flex: 1;
 }
 
-.table-responsive {
+.table-responsive,
+.table-wrap {
     width: 100%;
     overflow-x: auto;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border-subtle);
+    border: 1.5px solid #cfe0fc;
     background: var(--white);
 }
 
@@ -263,40 +321,49 @@
 }
 
 .data-table thead th {
-    background: var(--grad-blue);
+    background: var(--grad-blue-table);
     color: var(--white);
     text-align: left;
     padding: 12px 14px;
     font-size: 0.84rem;
-    font-weight: 700;
+    font-weight: 800;
     white-space: nowrap;
+    border-bottom: 2px solid #082d75;
+    box-shadow: var(--gloss-inset);
 }
 
 .data-table tbody td {
     padding: 11px 14px;
-    border-bottom: 1px solid #ebf1f8;
+    border-bottom: 1px solid #e1ecfc;
     font-size: 0.88rem;
     vertical-align: middle;
 }
 
-.data-table tbody tr:hover {
-    background: var(--royal-blue-50);
+.data-table tbody tr:nth-child(even) {
+    background: #f7faff;
 }
 
-/* Status Badges */
+.data-table tbody tr:hover {
+    background: #eaf3ff;
+}
+
+/* High-Contrast Status Pills (Matching Mockups 01-39) */
 .badge {
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
+    gap: 4px;
+    padding: 4px 11px;
     border-radius: var(--radius-pill);
     font-size: 0.76rem;
-    font-weight: 700;
+    font-weight: 800;
+    border: 1px solid transparent;
+    white-space: nowrap;
 }
 
-.badge-success { background: #e8f5e9; color: #1b5e20; }
-.badge-danger  { background: #ffebee; color: #b71c1c; }
-.badge-warning { background: #fff3e0; color: #e65100; }
-.badge-info    { background: #e3f2fd; color: #0d47a1; }
+.badge-success { background: #e6f7ed; color: #137333; border-color: #a7e3be; }
+.badge-danger  { background: #fde8e8; color: #c62828; border-color: #fca5a5; }
+.badge-warning { background: #fff4d6; color: #b45309; border-color: #fcd34d; }
+.badge-info    { background: #e3f0ff; color: #0a3d91; border-color: #b6d4fe; }
 
 /* CSS Bar Chart (Zero External CDN Needed) */
 .bar-chart {
