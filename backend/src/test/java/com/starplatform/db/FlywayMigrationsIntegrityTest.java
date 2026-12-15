@@ -29,7 +29,8 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V14__create_notifications_and_support_tables.sql",
                 "db/migration/V15__create_sync_tables.sql",
                 "db/migration/V16__add_school_identity_and_branding_columns.sql",
-                "db/migration/V17__create_parent_role_and_student_links.sql"
+                "db/migration/V17__create_parent_role_and_student_links.sql",
+                "db/migration/V18__add_parent_payment_tracking_and_idempotency.sql"
         );
 
         for (String path : expectedMigrations) {
@@ -65,5 +66,9 @@ class FlywayMigrationsIntegrityTest {
         String v17 = new ClassPathResource("db/migration/V17__create_parent_role_and_student_links.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(v17).contains("PARENT", "parent_student_links", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY");
+
+        String v18 = new ClassPathResource("db/migration/V18__add_parent_payment_tracking_and_idempotency.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v18).contains("parent_user_id", "provider_reference", "payment_status", "idempotency_key", "uq_student_payments_inst_idempotency");
     }
 }

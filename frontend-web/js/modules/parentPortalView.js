@@ -11,6 +11,17 @@ const PAYMENT_METHOD_LABELS = {
     ONLINE: "Online"
 };
 
+function generateIdempotencyKey() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return `pay-${crypto.randomUUID()}`;
+    }
+    return `pay-${Date.now()}-${Math.random().toString(16).slice(2, 14)}`;
+}
+
+function isPayableInvoice(inv) {
+    return inv && inv.status !== "PAID" && inv.status !== "CANCELLED" && Number(inv.balance || 0) > 0;
+}
+
 function formatUgx(amount, currency = "UGX") {
     const n = Number(amount || 0);
     return `${currency || "UGX"} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -121,6 +132,52 @@ export async function renderParentPortal(initialTab = "overview") {
             </div>
 
             <div class="portal-panel" data-pr-panel="invoices" ${safeTab === "invoices" ? "" : "hidden"}>
+                <div class="glass-card" id="pr-pay-card" style="margin-bottom:18px;">
+                    <div class="card-header">
+                        <h3>💳 Pay School Fees (Full or Partial UGX)</h3>
+                        <span class="badge badge-info" id="pr-pay-student-badge">Select an invoice</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="pr-pay-feedback"></div>
+                        <form id="pr-pay-form" class="form-grid" autocomplete="off">
+                            <div class="form-group">
+                                <label for="pr-pay-invoice">Outstanding Invoice *</label>
+                                <select id="pr-pay-invoice" class="form-control" required>
+                                    <option value="">Loading outstanding invoices...</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pr-pay-amount">Payment Amount (UGX) *</label>
+                                <input id="pr-pay-amount" type="number" min="1" step="any" class="form-control" placeholder="Enter full or partial amount" required>
+                                <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-ghost btn-sm" id="pr-pay-fill-full">Pay Full Balance</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" id="pr-pay-fill-half">Pay 50% Partial</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="pr-pay-method">Payment Method *</label>
+                                <select id="pr-pay-method" class="form-control" required>
+                                    <option value="MOBILE_MONEY">Mobile Money (MTN / Airtel)</option>
+                                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                                    <option value="ONLINE">Online Card / Gateway</option>
+                                    <option value="CASH">Cash</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pr-pay-ref">Provider Reference (Optional)</label>
+                                <input id="pr-pay-ref" type="text" maxlength="120" class="form-control" placeholder="e.g. MOMO-2026-88412 or Bank Slip Ref">
+                            </div>
+                            <div class="form-group" style="grid-column:1 / -1;">
+                                <label for="pr-pay-notes">Payment Notes (Optional)</label>
+                                <input id="pr-pay-notes" type="text" maxlength="500" class="form-control" placeholder="e.g. Term 1 tuition installment">
+                            </div>
+                            <div class="form-actions" style="grid-column:1 / -1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                                <button type="submit" class="btn btn-primary" id="pr-pay-submit-btn">💳 Submit Fee Payment</button>
+                                <span style="font-size:0.8rem;color:var(--text-muted);">Protected against duplicate charges with automatic idempotency key.</span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
                 <div class="glass-card">
                     <div class="card-header">
                         <h3>🧾 All Fee Invoices</h3>
@@ -149,6 +206,9 @@ function bindParentPortal(root, initialTab) {
         activeTab: initialTab,
         overview: null,
         selectedStudentId: null,
+        selectedPayInvoiceId: null,
+        paymentIdempotencyKey: generateIdempotencyKey(),
+        submittingPayment: false,
         schoolLogoUrl: null,
         studentPhotoCache: new Map()
     };
@@ -175,6 +235,19 @@ function bindParentPortal(root, initialTab) {
     const invCountBadge = root.querySelector("#pr-inv-count-badge");
     const payCountBadge = root.querySelector("#pr-pay-count-badge");
 
+    const payCard = root.querySelector("#pr-pay-card");
+    const payStudentBadge = root.querySelector("#pr-pay-student-badge");
+    const payFeedback = root.querySelector("#pr-pay-feedback");
+    const payForm = root.querySelector("#pr-pay-form");
+    const payInvoiceSelect = root.querySelector("#pr-pay-invoice");
+    const payAmountInput = root.querySelector("#pr-pay-amount");
+    const payMethodSelect = root.querySelector("#pr-pay-method");
+    const payRefInput = root.querySelector("#pr-pay-ref");
+    const payNotesInput = root.querySelector("#pr-pay-notes");
+    const paySubmitBtn = root.querySelector("#pr-pay-submit-btn");
+    const payFillFullBtn = root.querySelector("#pr-pay-fill-full");
+    const payFillHalfBtn = root.querySelector("#pr-pay-fill-half");
+
     const tabs = Array.from(root.querySelectorAll("[data-pr-tab]"));
     const panels = Array.from(root.querySelectorAll("[data-pr-panel]"));
 
@@ -184,6 +257,72 @@ function bindParentPortal(root, initialTab) {
             return;
         }
         bannerArea.innerHTML = `<div class="portal-alert ${escapeHtml(type)}" role="alert">${escapeHtml(message)}</div>`;
+    }
+
+    function showPayFeedback(type, htmlContent) {
+        if (!htmlContent) {
+            payFeedback.innerHTML = "";
+            return;
+        }
+        payFeedback.innerHTML = `<div class="portal-alert ${escapeHtml(type)}" role="alert" style="margin-bottom:12px;">${htmlContent}</div>`;
+    }
+
+    function resetPaymentIntentKey() {
+        state.paymentIdempotencyKey = generateIdempotencyKey();
+    }
+
+    function syncPaymentForm(child) {
+        if (!child) {
+            payStudentBadge.textContent = "No linked student";
+            payInvoiceSelect.innerHTML = `<option value="">No linked student</option>`;
+            payForm.style.display = "none";
+            return;
+        }
+        const st = child.student;
+        const fullName = [st.firstName, st.lastName].filter(Boolean).join(" ");
+        const payable = (child.invoices || []).filter(isPayableInvoice);
+        payStudentBadge.textContent = `${fullName} (${st.admissionNumber})`;
+
+        if (payable.length === 0) {
+            payInvoiceSelect.innerHTML = `<option value="">All invoices are settled</option>`;
+            payAmountInput.value = "";
+            paySubmitBtn.disabled = true;
+            payFillFullBtn.disabled = true;
+            payFillHalfBtn.disabled = true;
+            payForm.style.display = "grid";
+            return;
+        }
+
+        const currentSelection = payable.find((inv) => inv.id === state.selectedPayInvoiceId) || payable[0];
+        state.selectedPayInvoiceId = currentSelection.id;
+        payInvoiceSelect.innerHTML = payable.map((inv) => {
+            const label = `${inv.invoiceNumber} — ${inv.feeCategory} (Balance: ${formatUgx(inv.balance, inv.currencyCode)})`;
+            return `<option value="${escapeHtml(inv.id)}" ${inv.id === currentSelection.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
+        }).join("");
+
+        payAmountInput.max = String(currentSelection.balance);
+        if (!payAmountInput.value || Number(payAmountInput.value) > Number(currentSelection.balance)) {
+            payAmountInput.value = String(currentSelection.balance);
+        }
+        paySubmitBtn.disabled = state.submittingPayment;
+        payFillFullBtn.disabled = false;
+        payFillHalfBtn.disabled = false;
+        payForm.style.display = "grid";
+    }
+
+    function openPayInvoice(invoiceId) {
+        const child = getSelectedChild();
+        if (!child) return;
+        const inv = (child.invoices || []).find((i) => i.id === invoiceId && isPayableInvoice(i));
+        if (!inv) return;
+        state.selectedPayInvoiceId = inv.id;
+        resetPaymentIntentKey();
+        showPayFeedback("", "");
+        switchTab("invoices");
+        syncPaymentForm(child);
+        payAmountInput.value = String(inv.balance);
+        payCard?.scrollIntoView({ behavior: "smooth", block: "start" });
+        payAmountInput.focus();
     }
 
     function switchTab(tabName) {
@@ -243,6 +382,9 @@ function bindParentPortal(root, initialTab) {
             switcherBar.querySelectorAll(".pr-child-pill").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     state.selectedStudentId = btn.dataset.childId;
+                    state.selectedPayInvoiceId = null;
+                    resetPaymentIntentKey();
+                    showPayFeedback("", "");
                     renderSelectedChild();
                 });
             });
@@ -267,6 +409,7 @@ function bindParentPortal(root, initialTab) {
             overviewPayments.innerHTML = `<div class="empty-state">No payment history yet.</div>`;
             allInvoices.innerHTML = `<div class="empty-state">No fee invoices found.</div>`;
             allPayments.innerHTML = `<div class="empty-state">No payments recorded yet.</div>`;
+            syncPaymentForm(null);
             return;
         }
 
@@ -333,6 +476,7 @@ function bindParentPortal(root, initialTab) {
                                 <th>Balance</th>
                                 <th>Due Date</th>
                                 <th>Status</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -345,6 +489,11 @@ function bindParentPortal(root, initialTab) {
                                     <td><strong>${escapeHtml(formatUgx(inv.balance, inv.currencyCode))}</strong></td>
                                     <td>${escapeHtml(inv.dueDate || "-")}</td>
                                     <td>${invoiceStatusBadge(inv)}</td>
+                                    <td>
+                                        ${isPayableInvoice(inv)
+                                            ? `<button type="button" class="btn btn-primary btn-sm pr-pay-now-btn" data-invoice-id="${escapeHtml(inv.id)}">💳 Pay Now</button>`
+                                            : `<span style="font-size:0.8rem;color:var(--text-muted);">Settled</span>`}
+                                    </td>
                                 </tr>
                             `).join("")}
                         </tbody>
@@ -393,6 +542,11 @@ function bindParentPortal(root, initialTab) {
         allInvoices.innerHTML = renderInvoicesHtml(invoices);
         overviewPayments.innerHTML = renderPaymentsHtml(payments.slice(0, 5));
         allPayments.innerHTML = renderPaymentsHtml(payments);
+        syncPaymentForm(child);
+
+        root.querySelectorAll(".pr-pay-now-btn").forEach((btn) => {
+            btn.addEventListener("click", () => openPayInvoice(btn.dataset.invoiceId));
+        });
 
         root.querySelectorAll(".pr-receipt-dl-btn").forEach((btn) => {
             btn.addEventListener("click", () => downloadReceiptPdf(btn.dataset.paymentId, btn.dataset.receiptNo, btn));
@@ -449,6 +603,113 @@ function bindParentPortal(root, initialTab) {
             refreshBtn.textContent = "🔄 Refresh";
         }
     }
+
+    payInvoiceSelect.addEventListener("change", () => {
+        state.selectedPayInvoiceId = payInvoiceSelect.value;
+        resetPaymentIntentKey();
+        showPayFeedback("", "");
+        const child = getSelectedChild();
+        const inv = (child?.invoices || []).find((i) => i.id === state.selectedPayInvoiceId);
+        if (inv) {
+            payAmountInput.max = String(inv.balance);
+            payAmountInput.value = String(inv.balance);
+        }
+    });
+
+    payAmountInput.addEventListener("input", () => {
+        resetPaymentIntentKey();
+    });
+
+    payFillFullBtn.addEventListener("click", () => {
+        const child = getSelectedChild();
+        const inv = (child?.invoices || []).find((i) => i.id === payInvoiceSelect.value);
+        if (inv) {
+            payAmountInput.value = String(inv.balance);
+            resetPaymentIntentKey();
+        }
+    });
+
+    payFillHalfBtn.addEventListener("click", () => {
+        const child = getSelectedChild();
+        const inv = (child?.invoices || []).find((i) => i.id === payInvoiceSelect.value);
+        if (inv && Number(inv.balance) >= 2) {
+            payAmountInput.value = String(Math.floor(Number(inv.balance) / 2));
+            resetPaymentIntentKey();
+        }
+    });
+
+    payForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (state.submittingPayment) return;
+        const child = getSelectedChild();
+        if (!child) return;
+
+        const invoiceId = payInvoiceSelect.value;
+        const inv = (child.invoices || []).find((i) => i.id === invoiceId);
+        if (!inv || !isPayableInvoice(inv)) {
+            showPayFeedback("error", "Please select an outstanding invoice to pay.");
+            return;
+        }
+
+        const amountNum = Number(payAmountInput.value);
+        if (!Number.isFinite(amountNum) || amountNum < 1) {
+            showPayFeedback("error", "Payment amount must be at least UGX 1.");
+            return;
+        }
+        if (amountNum > Number(inv.balance)) {
+            showPayFeedback("error", `Payment amount cannot exceed remaining balance of ${escapeHtml(formatUgx(inv.balance, inv.currencyCode))}.`);
+            return;
+        }
+
+        state.submittingPayment = true;
+        paySubmitBtn.disabled = true;
+        paySubmitBtn.textContent = "⏳ Processing Payment...";
+        showPayFeedback("", "");
+
+        try {
+            const res = await apiRequest("/portal/parent/me/payments", {
+                method: "POST",
+                body: {
+                    studentId: child.student.id,
+                    invoiceId: inv.id,
+                    amount: amountNum,
+                    paymentMethod: payMethodSelect.value,
+                    providerReference: payRefInput.value.trim() || null,
+                    idempotencyKey: state.paymentIdempotencyKey,
+                    notes: payNotesInput.value.trim() || null
+                }
+            });
+            const data = res.data;
+            resetPaymentIntentKey();
+            payRefInput.value = "";
+            payNotesInput.value = "";
+            await loadOverview();
+            showToast(`Payment ${data.receiptNumber} recorded!`, "success");
+            showPayFeedback(
+                "success",
+                `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                    <div>
+                        <strong>Payment Confirmed (${escapeHtml(data.receiptNumber)})</strong> — Paid ${escapeHtml(formatUgx(data.amountPaid, data.currencyCode))} on invoice ${escapeHtml(data.invoiceNumber)}. Remaining balance: <strong>${escapeHtml(formatUgx(data.invoiceBalanceRemaining, data.currencyCode))}</strong> (${escapeHtml(data.invoiceStatus)}).
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" id="pr-pay-success-dl">📄 Download Receipt PDF</button>
+                </div>`
+            );
+            const dlBtn = root.querySelector("#pr-pay-success-dl");
+            if (dlBtn) {
+                dlBtn.addEventListener("click", () => downloadReceiptPdf(data.paymentId, data.receiptNumber, dlBtn));
+            }
+        } catch (err) {
+            // Keep invoice state and preserve state.paymentIdempotencyKey so safe retries do not double-charge
+            showPayFeedback("error", `Payment failed (invoice unchanged): ${escapeHtml(err.message)}`);
+            showToast(err.message, "error");
+        } finally {
+            state.submittingPayment = false;
+            const currentChild = getSelectedChild();
+            const hasPayable = (currentChild?.invoices || []).some(isPayableInvoice);
+            paySubmitBtn.disabled = !hasPayable;
+            paySubmitBtn.textContent = "💳 Submit Fee Payment";
+        }
+    });
 
     tabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.prTab)));
     root.querySelectorAll("[data-pr-jump]").forEach((btn) => {

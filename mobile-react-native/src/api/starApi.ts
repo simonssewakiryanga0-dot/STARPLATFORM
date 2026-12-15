@@ -522,6 +522,38 @@ export interface ParentPortalOverviewDto {
   children: ParentLinkedStudentDto[];
 }
 
+export type ParentPaymentMethod = "MOBILE_MONEY" | "BANK_TRANSFER" | "ONLINE" | "CASH";
+
+export interface SubmitParentPaymentRequest {
+  studentId: string;
+  invoiceId: string;
+  amount: number;
+  paymentMethod: ParentPaymentMethod;
+  providerReference?: string | null;
+  idempotencyKey: string;
+  notes?: string | null;
+}
+
+export interface ParentPaymentResultDto {
+  paymentId: string;
+  institutionId: string;
+  studentId: string;
+  invoiceId: string;
+  parentUserId: string;
+  invoiceNumber: string;
+  receiptNumber: string;
+  amountPaid: number;
+  invoiceBalanceRemaining: number;
+  invoiceStatus: string;
+  currencyCode: string;
+  paymentMethod: string;
+  providerReference: string | null;
+  paymentStatus: string;
+  paymentDate: string;
+  createdAt: string | null;
+  idempotentReplay: boolean;
+}
+
 // ============================================================================
 // SecureStore Session Persistence & Role Resolution
 // ============================================================================
@@ -782,6 +814,17 @@ export function getParentStudentPhotoUrl(studentId: string): string {
 
 export function getParentPaymentReceiptPdfUrl(paymentId: string): string {
   return `${API_BASE_URL}/portal/parent/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`;
+}
+
+export async function submitParentPayment(
+  accessToken: string,
+  payload: SubmitParentPaymentRequest
+): Promise<ParentPaymentResultDto> {
+  return apiRequest<ParentPaymentResultDto>("/portal/parent/me/payments", {
+    method: "POST",
+    token: accessToken,
+    body: payload,
+  });
 }
 
 export interface DownloadedPdf {

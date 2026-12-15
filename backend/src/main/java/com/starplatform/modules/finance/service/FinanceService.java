@@ -2,6 +2,7 @@ package com.starplatform.modules.finance.service;
 
 import com.starplatform.common.exception.BusinessValidationException;
 import com.starplatform.common.exception.ResourceNotFoundException;
+import com.starplatform.infrastructure.storage.LocalFileStorageService;
 import com.starplatform.modules.audit.entity.AuditLog;
 import com.starplatform.modules.audit.service.AuditService;
 import com.starplatform.modules.finance.dto.FinanceDtos.CreateExpenseRequest;
@@ -47,6 +48,7 @@ public class FinanceService {
     private final InstitutionRepository institutionRepository;
     private final FeeReceiptPdfGenerator receiptPdfGenerator;
     private final AuditService auditService;
+    private final LocalFileStorageService fileStorageService;
 
     public FinanceService(
             FeeStructureRepository feeStructureRepository,
@@ -58,6 +60,22 @@ public class FinanceService {
             FeeReceiptPdfGenerator receiptPdfGenerator,
             AuditService auditService
     ) {
+        this(feeStructureRepository, invoiceRepository, paymentRepository, expenseRepository,
+                studentRepository, institutionRepository, receiptPdfGenerator, auditService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public FinanceService(
+            FeeStructureRepository feeStructureRepository,
+            StudentInvoiceRepository invoiceRepository,
+            StudentPaymentRepository paymentRepository,
+            SchoolExpenseRepository expenseRepository,
+            StudentRepository studentRepository,
+            InstitutionRepository institutionRepository,
+            FeeReceiptPdfGenerator receiptPdfGenerator,
+            AuditService auditService,
+            LocalFileStorageService fileStorageService
+    ) {
         this.feeStructureRepository = feeStructureRepository;
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
@@ -66,6 +84,7 @@ public class FinanceService {
         this.institutionRepository = institutionRepository;
         this.receiptPdfGenerator = receiptPdfGenerator;
         this.auditService = auditService;
+        this.fileStorageService = fileStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -219,6 +238,15 @@ public class FinanceService {
         Institution school = institutionRepository.findById(institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
 
+        byte[] logoBytes = null;
+        if (fileStorageService != null && school.getLogoKey() != null && !school.getLogoKey().isBlank()) {
+            try (var is = fileStorageService.loadAsResource(school.getLogoKey()).getInputStream()) {
+                logoBytes = is.readAllBytes();
+            } catch (Exception ignored) {
+                // Fall back to text-only header if logo file is absent on disk
+            }
+        }
+
         return receiptPdfGenerator.generatePdf(new FeeReceiptPdfGenerator.ReceiptData(
                 school.getInstitutionName(),
                 school.getDistrict() != null ? school.getDistrict() + ", " + school.getCountryCode() : school.getCountryCode(),
@@ -230,7 +258,11 @@ public class FinanceService {
                 invoice.getBalance(),
                 payment.getCurrencyCode(),
                 payment.getPaymentMethod().name(),
-                payment.getPaymentDate()
+                payment.getPaymentDate(),
+                invoice.getInvoiceNumber(),
+                payment.getProviderReference(),
+                logoBytes,
+                school.getPrimaryColor()
         ));
     }
 
