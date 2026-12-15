@@ -168,4 +168,13 @@
         bottom: var(--space-3);
         max-width: none;
     }
+
+    .settings-color-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-brand-preview-banner {
+        flex-direction: column;
+        align-items: flex-start;
+    }
 }
