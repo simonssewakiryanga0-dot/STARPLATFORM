@@ -175,6 +175,49 @@ async function downloadReceiptPdf(paymentId, receiptNumber, btn, bannerFn) {
     }
 }
 
+async function downloadChildReportCardPdf(child, enrollmentId, academicPeriodId, btn, bannerFn) {
+    if (!child?.student?.id) {
+        showToast("Select a linked student first.", "info");
+        return;
+    }
+    const orig = btn ? btn.textContent : "";
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = "⏳ Generating PDF...";
+    }
+    try {
+        const params = new URLSearchParams();
+        if (enrollmentId) params.set("enrollmentId", enrollmentId);
+        if (academicPeriodId) params.set("academicPeriodId", academicPeriodId);
+        const query = params.toString() ? `?${params.toString()}` : "";
+        const blob = await apiRequest(
+            `/portal/parent/me/children/${encodeURIComponent(child.student.id)}/report-card/pdf${query}`,
+            { headers: { Accept: "application/pdf, application/json" } }
+        );
+        if (!(blob instanceof Blob) || blob.size === 0) {
+            throw new Error("Server returned an empty report card PDF.");
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `report-card-${child.student.admissionNumber || child.student.id}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        if (bannerFn) bannerFn("success", `Official Report Card PDF downloaded for ${childDisplayName(child)}.`);
+        showToast("Official Report Card PDF downloaded!", "success");
+    } catch (err) {
+        if (bannerFn) bannerFn("error", `Failed to download report card PDF: ${err.message}`);
+        showToast(err.message, "error");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = orig;
+        }
+    }
+}
+
 function loadNoticePrefs() {
     try {
         const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -465,7 +508,7 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
                                </tbody></table></div>`}
                         <div class="pp-actions-row">
                             <button type="button" class="btn btn-success btn-sm" data-pp-go="parent-results">📋 View Detailed Report Card</button>
-                            <button type="button" class="btn btn-purple btn-sm" data-pp-go="parent-results">📄 Report Card Preview &amp; Print</button>
+                            <button type="button" class="btn btn-purple btn-sm" id="pp-dash-report-pdf">📄 Download Report Card PDF</button>
                         </div>
                     </div>
                 </div>
@@ -510,6 +553,14 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
         if (latestBtn && latestPayment) {
             latestBtn.addEventListener("click", () =>
                 downloadReceiptPdf(latestPayment.id, latestPayment.receiptNumber, latestBtn, showBanner)
+            );
+        }
+
+        const dashReportBtn = workspace.querySelector("#pp-dash-report-pdf");
+        if (dashReportBtn) {
+            const activeEnr = (child.enrollments || []).find((e) => e.enrollmentStatus === "ACTIVE") || (child.enrollments || [])[0];
+            dashReportBtn.addEventListener("click", () =>
+                downloadChildReportCardPdf(child, activeEnr?.id || null, results[0]?.academicPeriodId || null, dashReportBtn, showBanner)
             );
         }
 
@@ -706,6 +757,13 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
                                 <label class="form-label" for="pp-res-year">Academic Year</label>
                                 <input id="pp-res-year" class="form-control" value="${escapeHtml(child.academicYearName || "2026 – 2027")}" readonly>
                             </div>
+                            <div class="form-group">
+                                <label class="form-label" for="pp-res-period">Academic Term / Period</label>
+                                <select id="pp-res-period" class="form-control">
+                                    <option value="">All Terms (Latest Published)</option>
+                                    ${(child.academicPeriods || []).map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.periodName)}</option>`).join("")}
+                                </select>
+                            </div>
                             <button type="button" id="pp-res-refresh" class="btn btn-primary btn-block">🔍 Refresh Preview</button>
                         </div>
                     </div>
@@ -787,6 +845,7 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
                         <div class="card-header"><h3>ℹ️ 4. Actions</h3></div>
                         <div class="card-body">
                             <div class="pp-actions-row" style="margin-top:0;">
+                                <button type="button" class="btn btn-purple" id="pp-res-dl-pdf">📄 Download Report Card PDF</button>
                                 <button type="button" class="btn btn-primary" id="pp-res-print">🖨️ Print Report Card</button>
                                 <button type="button" class="btn btn-warning" data-pp-go="parent-attendance">📅 View Attendance History</button>
                                 <button type="button" class="btn btn-success" data-pp-go="parent-finance">💰 View UGX Fees &amp; Receipts</button>
@@ -801,6 +860,15 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
         bindNavTriggers();
         workspace.querySelector("#pp-res-refresh")?.addEventListener("click", () => loadAndRender(true));
         workspace.querySelector("#pp-res-print")?.addEventListener("click", () => window.print());
+
+        const periodSel = workspace.querySelector("#pp-res-period");
+        const dlPdfBtn = workspace.querySelector("#pp-res-dl-pdf");
+        if (dlPdfBtn) {
+            const activeEnr = (child.enrollments || []).find((e) => e.enrollmentStatus === "ACTIVE") || (child.enrollments || [])[0];
+            dlPdfBtn.addEventListener("click", () =>
+                downloadChildReportCardPdf(child, activeEnr?.id || null, periodSel?.value || results[0]?.academicPeriodId || null, dlPdfBtn, showBanner)
+            );
+        }
     }
 
     // ==================== SCREEN 4: ATTENDANCE (mockup-43.jpg) ====================

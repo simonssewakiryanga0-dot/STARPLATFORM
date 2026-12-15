@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -91,6 +92,23 @@ public class ParentPortalController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + doc.filename() + "\"")
+                .body(doc.content());
+    }
+
+    @GetMapping("/me/children/{studentId}/report-card/pdf")
+    @PreAuthorize("hasRole('PARENT')")
+    @Operation(summary = "Download official PDF student report card for an actively linked child")
+    public ResponseEntity<byte[]> downloadLinkedChildReportCardPdf(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID studentId,
+            @RequestParam(required = false) UUID enrollmentId,
+            @RequestParam(required = false) UUID academicPeriodId
+    ) {
+        ParentPortalService.GeneratedReceipt doc =
+                parentPortalService.generateLinkedChildReportCardPdf(principal, studentId, enrollmentId, academicPeriodId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + doc.filename() + "\"")
                 .body(doc.content());
     }
 }

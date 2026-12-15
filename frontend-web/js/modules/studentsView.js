@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { mountPortalAccountPanel } from "../components/portalAccountPanel.js";
+import { mountParentLinkPanel } from "../components/parentLinkPanel.js";
 import {
     MAX_AVATAR_BYTES,
     fetchAuthorizedBlobUrl,
@@ -361,6 +362,7 @@ export async function renderStudentsView() {
                     </div>
 
                     <div id="stu-portal-account-card" style="margin-bottom:18px;"></div>
+                <div id="stu-parent-links-card" style="margin-bottom:18px;"></div>
 
                     <div class="grid-2" style="margin-bottom:18px;">
                         <div class="glass-card">
@@ -957,6 +959,11 @@ function bindStudentsView(root) {
             defaultUsername: s.admissionNumber,
             defaultEmail: s.email,
             onAccountChanged: () => loadStudentsPage(state.page)
+        });
+
+        mountParentLinkPanel({
+            container: root.querySelector("#stu-parent-links-card"),
+            student: s
         });
     }
 

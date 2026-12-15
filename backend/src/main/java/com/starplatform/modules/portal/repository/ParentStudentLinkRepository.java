@@ -27,4 +27,12 @@ public interface ParentStudentLinkRepository extends JpaRepository<ParentStudent
             UUID parentUserId,
             UUID studentId
     );
+
+    List<ParentStudentLink> findAllByInstitutionIdAndStudentIdAndStatusOrderByPrimaryGuardianDescCreatedAtAsc(
+            UUID institutionId,
+            UUID studentId,
+            ParentStudentLink.Status status
+    );
+
+    Optional<ParentStudentLink> findByIdAndInstitutionId(UUID id, UUID institutionId);
 }

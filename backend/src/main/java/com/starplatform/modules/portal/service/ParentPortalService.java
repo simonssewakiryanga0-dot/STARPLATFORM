@@ -5,10 +5,20 @@ import com.starplatform.common.exception.ConflictException;
 import com.starplatform.common.exception.ForbiddenException;
 import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.infrastructure.storage.LocalFileStorageService;
+import com.starplatform.modules.academic.dto.AcademicDtos.AcademicPeriodDto;
+import com.starplatform.modules.academic.entity.AcademicPeriod;
 import com.starplatform.modules.academic.entity.AcademicUnit;
 import com.starplatform.modules.academic.entity.AcademicYear;
+import com.starplatform.modules.academic.entity.Subject;
+import com.starplatform.modules.academic.repository.AcademicPeriodRepository;
 import com.starplatform.modules.academic.repository.AcademicUnitRepository;
 import com.starplatform.modules.academic.repository.AcademicYearRepository;
+import com.starplatform.modules.academic.repository.SubjectRepository;
+import com.starplatform.modules.attendance.entity.AttendanceRecord;
+import com.starplatform.modules.attendance.entity.AttendanceSession;
+import com.starplatform.modules.attendance.repository.AttendanceRecordRepository;
+import com.starplatform.modules.attendance.repository.AttendanceSessionRepository;
+import com.starplatform.modules.attendance.service.AttendanceService;
 import com.starplatform.modules.audit.entity.AuditLog;
 import com.starplatform.modules.audit.service.AuditService;
 import com.starplatform.modules.auth.dto.InstitutionSummaryDto;
@@ -17,16 +27,29 @@ import com.starplatform.modules.finance.entity.StudentPayment;
 import com.starplatform.modules.finance.repository.StudentInvoiceRepository;
 import com.starplatform.modules.finance.repository.StudentPaymentRepository;
 import com.starplatform.modules.finance.service.FinanceService;
+import com.starplatform.modules.grading.entity.CalculatedResult;
+import com.starplatform.modules.grading.repository.CalculatedResultRepository;
 import com.starplatform.modules.institutions.entity.Institution;
 import com.starplatform.modules.institutions.repository.InstitutionRepository;
+import com.starplatform.modules.library.entity.BookBorrowing;
+import com.starplatform.modules.library.entity.LibraryResource;
+import com.starplatform.modules.library.repository.BookBorrowingRepository;
+import com.starplatform.modules.library.repository.LibraryResourceRepository;
 import com.starplatform.modules.portal.dto.ParentPortalDtos.ParentLinkedStudentDto;
 import com.starplatform.modules.portal.dto.ParentPortalDtos.ParentPaymentResultDto;
 import com.starplatform.modules.portal.dto.ParentPortalDtos.ParentPortalOverviewDto;
 import com.starplatform.modules.portal.dto.ParentPortalDtos.SubmitParentPaymentRequest;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentAttendanceOverviewDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentAttendanceRecordItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentEnrollmentItemDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentInvoiceItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentLibraryBorrowingItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentLibraryOverviewDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentResultItemDto;
 import com.starplatform.modules.portal.entity.ParentStudentLink;
 import com.starplatform.modules.portal.repository.ParentStudentLinkRepository;
+import com.starplatform.modules.reports.service.ReportCardService;
 import com.starplatform.modules.students.dto.StudentDtos.StudentDto;
 import com.starplatform.modules.students.entity.Enrollment;
 import com.starplatform.modules.students.entity.Student;
@@ -42,20 +65,26 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Strictly tenant-isolated, parent-scoped service powering the Parent Portal.
- * A parent can ONLY view branding, student photos, invoices, payments, and receipts
+ * A parent can ONLY view branding, student photos, enrollments, results, report card PDFs,
+ * attendance history, invoices, payments, receipts, and library loans
  * for students explicitly linked to their account within the same school.
  */
 @Service
 public class ParentPortalService {
+
+    private static final BigDecimal PASS_THRESHOLD = new BigDecimal("50");
 
     private final ParentStudentLinkRepository linkRepository;
     private final InstitutionRepository institutionRepository;
@@ -68,6 +97,14 @@ public class ParentPortalService {
     private final FinanceService financeService;
     private final LocalFileStorageService fileStorageService;
     private final AuditService auditService;
+    private final AcademicPeriodRepository academicPeriodRepository;
+    private final SubjectRepository subjectRepository;
+    private final CalculatedResultRepository calculatedResultRepository;
+    private final AttendanceRecordRepository attendanceRecordRepository;
+    private final AttendanceSessionRepository attendanceSessionRepository;
+    private final BookBorrowingRepository borrowingRepository;
+    private final LibraryResourceRepository libraryResourceRepository;
+    private final ReportCardService reportCardService;
 
     public ParentPortalService(
             ParentStudentLinkRepository linkRepository,
@@ -83,7 +120,27 @@ public class ParentPortalService {
     ) {
         this(linkRepository, institutionRepository, studentRepository, enrollmentRepository,
                 academicUnitRepository, academicYearRepository, invoiceRepository, paymentRepository,
-                financeService, fileStorageService, null);
+                financeService, fileStorageService, null,
+                null, null, null, null, null, null, null, null);
+    }
+
+    public ParentPortalService(
+            ParentStudentLinkRepository linkRepository,
+            InstitutionRepository institutionRepository,
+            StudentRepository studentRepository,
+            EnrollmentRepository enrollmentRepository,
+            AcademicUnitRepository academicUnitRepository,
+            AcademicYearRepository academicYearRepository,
+            StudentInvoiceRepository invoiceRepository,
+            StudentPaymentRepository paymentRepository,
+            FinanceService financeService,
+            LocalFileStorageService fileStorageService,
+            AuditService auditService
+    ) {
+        this(linkRepository, institutionRepository, studentRepository, enrollmentRepository,
+                academicUnitRepository, academicYearRepository, invoiceRepository, paymentRepository,
+                financeService, fileStorageService, auditService,
+                null, null, null, null, null, null, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -98,7 +155,15 @@ public class ParentPortalService {
             StudentPaymentRepository paymentRepository,
             FinanceService financeService,
             LocalFileStorageService fileStorageService,
-            AuditService auditService
+            AuditService auditService,
+            AcademicPeriodRepository academicPeriodRepository,
+            SubjectRepository subjectRepository,
+            CalculatedResultRepository calculatedResultRepository,
+            AttendanceRecordRepository attendanceRecordRepository,
+            AttendanceSessionRepository attendanceSessionRepository,
+            BookBorrowingRepository borrowingRepository,
+            LibraryResourceRepository libraryResourceRepository,
+            ReportCardService reportCardService
     ) {
         this.linkRepository = linkRepository;
         this.institutionRepository = institutionRepository;
@@ -111,6 +176,14 @@ public class ParentPortalService {
         this.financeService = financeService;
         this.fileStorageService = fileStorageService;
         this.auditService = auditService;
+        this.academicPeriodRepository = academicPeriodRepository;
+        this.subjectRepository = subjectRepository;
+        this.calculatedResultRepository = calculatedResultRepository;
+        this.attendanceRecordRepository = attendanceRecordRepository;
+        this.attendanceSessionRepository = attendanceSessionRepository;
+        this.borrowingRepository = borrowingRepository;
+        this.libraryResourceRepository = libraryResourceRepository;
+        this.reportCardService = reportCardService;
     }
 
     public record PhotoResource(Resource resource, MediaType mediaType) {
@@ -133,6 +206,23 @@ public class ParentPortalService {
                 .stream().collect(Collectors.toMap(AcademicUnit::getId, Function.identity(), (a, b) -> a));
         Map<UUID, AcademicYear> yearsById = academicYearRepository.findAllByInstitutionIdOrderByStartDateDesc(institutionId)
                 .stream().collect(Collectors.toMap(AcademicYear::getId, Function.identity(), (a, b) -> a));
+
+        List<AcademicPeriod> allPeriods = academicPeriodRepository != null
+                ? academicPeriodRepository.findAllByInstitutionIdOrderByStartDateAsc(institutionId)
+                : List.of();
+        Map<UUID, AcademicPeriod> periodsById = allPeriods.stream()
+                .collect(Collectors.toMap(AcademicPeriod::getId, Function.identity(), (a, b) -> a));
+        List<AcademicPeriodDto> periodDtos = allPeriods.stream().map(AcademicPeriodDto::from).toList();
+
+        Map<UUID, Subject> subjectsById = subjectRepository != null
+                ? subjectRepository.findAllByInstitutionIdOrderBySubjectNameAsc(institutionId)
+                        .stream().collect(Collectors.toMap(Subject::getId, Function.identity(), (a, b) -> a))
+                : Map.of();
+
+        Map<UUID, LibraryResource> resourcesById = libraryResourceRepository != null
+                ? libraryResourceRepository.findAllByInstitutionIdAndStatusOrderByUploadedAtDesc(institutionId, "ACTIVE")
+                        .stream().collect(Collectors.toMap(LibraryResource::getId, Function.identity(), (a, b) -> a))
+                : Map.of();
 
         BigDecimal overallBilled = BigDecimal.ZERO;
         BigDecimal overallPaid = BigDecimal.ZERO;
@@ -240,6 +330,172 @@ public class ParentPortalService {
             overallPaid = overallPaid.add(childPaid);
             overallBalance = overallBalance.add(childBalance);
 
+            // Linked child's enrollments
+            Map<UUID, Enrollment> enrollmentMap = enrollments.stream()
+                    .collect(Collectors.toMap(Enrollment::getId, Function.identity(), (a, b) -> a));
+            List<StudentEnrollmentItemDto> enrollmentDtos = enrollments.stream()
+                    .map(e -> {
+                        AcademicYear y = yearsById.get(e.getAcademicYearId());
+                        AcademicUnit u = unitsById.get(e.getAcademicUnitId());
+                        return new StudentEnrollmentItemDto(
+                                e.getId(),
+                                e.getAcademicYearId(),
+                                y != null ? y.getYearName() : "-",
+                                y != null ? y.getStatus().name() : "-",
+                                e.getAcademicUnitId(),
+                                u != null ? u.getUnitCode() : "-",
+                                u != null ? u.getUnitName() : "Class",
+                                u != null ? u.getStreamName() : null,
+                                e.getRollNumber(),
+                                e.getEnrollmentDate(),
+                                e.getEnrollmentStatus().name()
+                        );
+                    })
+                    .toList();
+
+            // Linked child's calculated results
+            List<UUID> enrollmentIds = enrollments.stream().map(Enrollment::getId).toList();
+            List<CalculatedResult> calcResults = (calculatedResultRepository != null && !enrollmentIds.isEmpty())
+                    ? calculatedResultRepository.findAllByInstitutionIdAndEnrollmentIdInOrderByCalculatedAtDesc(institutionId, enrollmentIds)
+                    : List.of();
+            List<StudentResultItemDto> resultDtos = calcResults.stream()
+                    .map(cr -> {
+                        Enrollment en = enrollmentMap.get(cr.getEnrollmentId());
+                        Subject sub = subjectsById.get(cr.getSubjectId());
+                        AcademicPeriod p = periodsById.get(cr.getAcademicPeriodId());
+                        AcademicYear y = en != null ? yearsById.get(en.getAcademicYearId()) : null;
+                        AcademicUnit u = en != null ? unitsById.get(en.getAcademicUnitId()) : null;
+                        String passStatus = cr.getTotalScore() != null && cr.getTotalScore().compareTo(PASS_THRESHOLD) >= 0
+                                ? "PASSED" : "NEEDS_IMPROVEMENT";
+                        return new StudentResultItemDto(
+                                cr.getId(),
+                                cr.getEnrollmentId(),
+                                cr.getSubjectId(),
+                                sub != null ? sub.getSubjectCode() : "-",
+                                sub != null ? sub.getSubjectName() : "Subject",
+                                cr.getAcademicPeriodId(),
+                                p != null ? p.getPeriodName() : "-",
+                                en != null ? en.getAcademicYearId() : null,
+                                y != null ? y.getYearName() : "-",
+                                formatUnitLabel(u),
+                                cr.getTotalScore(),
+                                cr.getGradeLabel(),
+                                cr.getGradePoints(),
+                                cr.getRemarks(),
+                                passStatus,
+                                cr.getCalculationVersion(),
+                                cr.getStatus().name(),
+                                cr.getCalculatedAt()
+                        );
+                    })
+                    .toList();
+
+            // Linked child's attendance overview & session-by-session history
+            StudentAttendanceOverviewDto attendanceOverview = null;
+            if (attendanceRecordRepository != null && attendanceSessionRepository != null) {
+                List<AttendanceRecord> attendanceRecords = attendanceRecordRepository
+                        .findAllByInstitutionIdAndStudentIdOrderByRecordedAtDesc(institutionId, student.getId());
+                Set<UUID> studentSessionIds = attendanceRecords.stream()
+                        .map(AttendanceRecord::getAttendanceSessionId)
+                        .collect(Collectors.toSet());
+                Map<UUID, AttendanceSession> sessionMap = studentSessionIds.isEmpty()
+                        ? Map.of()
+                        : attendanceSessionRepository.findAllByInstitutionIdAndIdIn(institutionId, studentSessionIds)
+                                .stream().collect(Collectors.toMap(AttendanceSession::getId, Function.identity(), (a, b) -> a));
+
+                long totalSessions = attendanceRecords.size();
+                long presentCount = attendanceRecords.stream().filter(r -> r.getAttendanceStatus() == AttendanceRecord.AttendanceStatus.PRESENT).count();
+                long absentCount = attendanceRecords.stream().filter(r -> r.getAttendanceStatus() == AttendanceRecord.AttendanceStatus.ABSENT).count();
+                long lateCount = attendanceRecords.stream().filter(r -> r.getAttendanceStatus() == AttendanceRecord.AttendanceStatus.LATE).count();
+                long excusedCount = attendanceRecords.stream().filter(r -> r.getAttendanceStatus() == AttendanceRecord.AttendanceStatus.EXCUSED).count();
+
+                List<StudentAttendanceRecordItemDto> attendanceItems = attendanceRecords.stream()
+                        .map(r -> {
+                            AttendanceSession s = sessionMap.get(r.getAttendanceSessionId());
+                            AcademicUnit u = s != null ? unitsById.get(s.getAcademicUnitId()) : null;
+                            Subject sub = (s != null && s.getSubjectId() != null) ? subjectsById.get(s.getSubjectId()) : null;
+                            return new StudentAttendanceRecordItemDto(
+                                    r.getId(),
+                                    r.getAttendanceSessionId(),
+                                    s != null ? s.getSessionDate() : null,
+                                    s != null ? s.getSessionType().name() : "CLASS",
+                                    formatUnitLabel(u),
+                                    sub != null ? sub.getSubjectCode() + " — " + sub.getSubjectName() : "Daily Class Register",
+                                    r.getAttendanceStatus().name(),
+                                    r.getRemarks(),
+                                    r.getRecordedAt()
+                            );
+                        })
+                        .sorted(Comparator.comparing(StudentAttendanceRecordItemDto::sessionDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(StudentAttendanceRecordItemDto::recordedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                        .toList();
+
+                attendanceOverview = new StudentAttendanceOverviewDto(
+                        totalSessions,
+                        presentCount,
+                        absentCount,
+                        lateCount,
+                        excusedCount,
+                        AttendanceService.calculatePercentage(presentCount, totalSessions),
+                        attendanceItems
+                );
+            }
+
+            // Linked child's library borrowings
+            StudentLibraryOverviewDto libraryOverview = null;
+            if (borrowingRepository != null) {
+                List<BookBorrowing> borrowings = borrowingRepository
+                        .findAllByInstitutionIdAndStudentIdOrderByIssueDateDescCreatedAtDesc(institutionId, student.getId());
+                List<StudentLibraryBorrowingItemDto> borrowingDtos = borrowings.stream()
+                        .map(b -> {
+                            LibraryResource res = resourcesById.get(b.getResourceId());
+                            boolean isOpen = b.getStatus() == BookBorrowing.Status.ISSUED || b.getStatus() == BookBorrowing.Status.OVERDUE;
+                            long overdueDays = 0L;
+                            if (isOpen && b.getDueDate() != null && b.getDueDate().isBefore(today)) {
+                                overdueDays = ChronoUnit.DAYS.between(b.getDueDate(), today);
+                            } else if (b.getReturnDate() != null && b.getDueDate() != null && b.getReturnDate().isAfter(b.getDueDate())) {
+                                overdueDays = ChronoUnit.DAYS.between(b.getDueDate(), b.getReturnDate());
+                            }
+                            boolean overdue = (b.getStatus() == BookBorrowing.Status.OVERDUE) || (isOpen && overdueDays > 0);
+                            return new StudentLibraryBorrowingItemDto(
+                                    b.getId(),
+                                    b.getResourceId(),
+                                    res != null ? res.getTitle() : "Library Book",
+                                    res != null ? res.getAuthor() : null,
+                                    res != null ? res.getIsbn() : null,
+                                    res != null ? res.getResourceType().name() : "PHYSICAL_BOOK",
+                                    res != null ? res.getShelfLocation() : null,
+                                    b.getIssueDate(),
+                                    b.getDueDate(),
+                                    b.getReturnDate(),
+                                    b.getReturnCondition(),
+                                    b.getFineAmount(),
+                                    b.getStatus().name(),
+                                    overdue,
+                                    overdueDays,
+                                    b.getNotes()
+                            );
+                        })
+                        .toList();
+                long activeLoansCount = borrowingDtos.stream()
+                        .filter(b -> "ISSUED".equals(b.status()) || "OVERDUE".equals(b.status()))
+                        .count();
+                long overdueLoansCount = borrowingDtos.stream()
+                        .filter(StudentLibraryBorrowingItemDto::overdue)
+                        .count();
+                BigDecimal totalFinesUgx = borrowingDtos.stream()
+                        .map(b -> b.fineAmount() != null ? b.fineAmount() : BigDecimal.ZERO)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                libraryOverview = new StudentLibraryOverviewDto(
+                        activeLoansCount,
+                        overdueLoansCount,
+                        totalFinesUgx,
+                        borrowingDtos,
+                        List.of()
+                );
+            }
+
             children.add(new ParentLinkedStudentDto(
                     StudentDto.from(student),
                     link.getRelationship(),
@@ -252,7 +508,12 @@ public class ParentPortalService {
                     childBalance,
                     childCurrency,
                     invoiceDtos,
-                    paymentDtos
+                    paymentDtos,
+                    enrollmentDtos,
+                    periodDtos,
+                    resultDtos,
+                    attendanceOverview,
+                    libraryOverview
             ));
         }
 
@@ -299,6 +560,37 @@ public class ParentPortalService {
                 ? payment.getReceiptNumber().replaceAll("[^A-Za-z0-9_-]", "_")
                 : paymentId.toString();
         return new GeneratedReceipt(pdf, "fee-receipt-" + safeReceipt + ".pdf");
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedReceipt generateLinkedChildReportCardPdf(
+            StarPrincipal principal,
+            UUID studentId,
+            UUID enrollmentId,
+            UUID academicPeriodId
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        requireParentLinkedToStudent(institutionId, principal.userId(), studentId);
+
+        Student student = studentRepository.findByIdAndInstitutionId(studentId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("STUDENT_NOT_FOUND", "Linked student not found"));
+
+        if (reportCardService == null) {
+            throw new IllegalStateException("ReportCardService is not configured");
+        }
+        byte[] pdf = reportCardService.generateStudentReportCardPdf(principal, student.getId(), enrollmentId, academicPeriodId);
+        String safeAdm = StringUtils.hasText(student.getAdmissionNumber())
+                ? student.getAdmissionNumber().replaceAll("[^A-Za-z0-9_-]", "_")
+                : student.getId().toString();
+        return new GeneratedReceipt(pdf, "report-card-" + safeAdm + ".pdf");
+    }
+
+    private String formatUnitLabel(AcademicUnit u) {
+        if (u == null) {
+            return "Class";
+        }
+        String stream = StringUtils.hasText(u.getStreamName()) ? " (" + u.getStreamName() + ")" : "";
+        return u.getUnitName() + stream;
     }
 
     @Transactional

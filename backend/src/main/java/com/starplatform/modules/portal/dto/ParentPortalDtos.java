@@ -1,9 +1,14 @@
 package com.starplatform.modules.portal.dto;
 
+import com.starplatform.modules.academic.dto.AcademicDtos.AcademicPeriodDto;
 import com.starplatform.modules.auth.dto.InstitutionSummaryDto;
 import com.starplatform.modules.finance.entity.StudentPayment;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentAttendanceOverviewDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentEnrollmentItemDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentInvoiceItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentLibraryOverviewDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentResultItemDto;
 import com.starplatform.modules.students.dto.StudentDtos.StudentDto;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -37,8 +42,31 @@ public final class ParentPortalDtos {
             BigDecimal totalBalance,
             String currencyCode,
             List<StudentInvoiceItemDto> invoices,
-            List<StudentPaymentItemDto> payments
+            List<StudentPaymentItemDto> payments,
+            List<StudentEnrollmentItemDto> enrollments,
+            List<AcademicPeriodDto> academicPeriods,
+            List<StudentResultItemDto> results,
+            StudentAttendanceOverviewDto attendance,
+            StudentLibraryOverviewDto library
     ) {
+        public ParentLinkedStudentDto(
+                StudentDto student,
+                String relationship,
+                boolean primaryGuardian,
+                String activeClassName,
+                String academicYearName,
+                String rollNumber,
+                BigDecimal totalBilled,
+                BigDecimal totalPaid,
+                BigDecimal totalBalance,
+                String currencyCode,
+                List<StudentInvoiceItemDto> invoices,
+                List<StudentPaymentItemDto> payments
+        ) {
+            this(student, relationship, primaryGuardian, activeClassName, academicYearName, rollNumber,
+                    totalBilled, totalPaid, totalBalance, currencyCode, invoices, payments,
+                    List.of(), List.of(), List.of(), null, null);
+        }
     }
 
     public record ParentPortalOverviewDto(
