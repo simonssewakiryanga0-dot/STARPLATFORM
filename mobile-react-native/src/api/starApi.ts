@@ -1,16 +1,50 @@
+import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
+
 /**
  * Shared TypeScript REST API Client for STAR PLATFORM React Native (Android & iOS).
- * Connects strictly to the same Spring Boot /api/v1 backend as the Web and JavaFX clients.
+ * Connects strictly to the centralized Spring Boot /api/v1 backend with JWT authentication
+ * and SecureStore session persistence.
  */
+
+export const API_BASE_URL: string = (
+  process.env.EXPO_PUBLIC_STAR_API_URL ||
+  (Platform.OS === "android"
+    ? "http://10.0.2.2:8080/api/v1"
+    : "http://localhost:8080/api/v1")
+).replace(/\/+$/, "");
+
+const SESSION_STORAGE_KEY = "star_platform_mobile_session_v1";
+
+// ============================================================================
+// Authentication & Role Types
+// ============================================================================
+
+export type MobileRole = "TEACHER" | "STUDENT" | "UNSUPPORTED_ON_MOBILE";
+
 export interface InstitutionSummary {
   id: string;
   code: string;
   name: string;
   type: string;
-  motto?: string;
-  district?: string;
+  motto?: string | null;
+  district?: string | null;
   countryCode: string;
-  logoKey?: string;
+  logoKey?: string | null;
+}
+
+export interface AuthenticatedUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  username?: string | null;
+  email: string | null;
+  profileImageKey?: string | null;
+  superAdmin: boolean;
+  roles: string[];
+  permissions: string[];
+  institutionId: string | null;
+  institution: InstitutionSummary | null;
 }
 
 export interface AuthResponseData {
@@ -18,43 +52,659 @@ export interface AuthResponseData {
   refreshToken: string;
   tokenType: string;
   expiresIn: number;
-  user: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    superAdmin: boolean;
-    roles: string[];
-    permissions: string[];
-    institutionId: string | null;
-    institution: InstitutionSummary | null;
-  };
+  user: AuthenticatedUser;
 }
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_STAR_API_URL || "http://10.0.2.2:8080/api/v1";
+interface ApiEnvelope<T> {
+  success: boolean;
+  message?: string;
+  code?: string;
+  data: T;
+}
+
+// ============================================================================
+// Shared Academic / Library / Examination / Grading DTOs (matching backend)
+// ============================================================================
+
+export interface AcademicYearDto {
+  id: string;
+  yearName: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+}
+
+export interface AcademicPeriodDto {
+  id: string;
+  academicYearId: string;
+  periodName: string;
+  periodType: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+}
+
+export interface ExaminationDto {
+  id: string;
+  academicYearId: string;
+  academicPeriodId: string;
+  subjectId: string;
+  academicUnitId: string | null;
+  examinationName: string;
+  examinationType: string | null;
+  examinationMode: string;
+  totalMarks: number;
+  passMark: number | null;
+  startAt: string | null;
+  endAt: string | null;
+  durationMinutes: number | null;
+  venue: string | null;
+  instructions: string | null;
+  status: string;
+  createdAt: string | null;
+}
+
+export interface AssessmentComponentDto {
+  id: string;
+  subjectId: string;
+  academicPeriodId: string;
+  componentName: string;
+  weightingPercentage: number;
+  maximumMarks: number;
+}
+
+export interface AssessmentResultDto {
+  id: string;
+  enrollmentId: string;
+  assessmentComponentId: string;
+  marksObtained: number;
+  maximumMarks: number;
+  remarks: string | null;
+  status: string;
+  enteredAt: string | null;
+  approvedAt: string | null;
+}
+
+export interface ResourceDto {
+  id: string;
+  categoryId: string | null;
+  title: string;
+  author: string | null;
+  isbn: string | null;
+  publisher: string | null;
+  publicationYear: number | null;
+  resourceType: string;
+  shelfLocation: string | null;
+  totalCopies: number;
+  availableCopies: number;
+  status: string;
+  uploadedAt: string | null;
+}
+
+// ============================================================================
+// Teacher Portal DTOs (matching PortalDtos.TeacherPortalOverviewDto)
+// ============================================================================
+
+export interface TeacherDto {
+  id: string;
+  staffNumber: string;
+  firstName: string;
+  lastName: string;
+  gender: string | null;
+  dateOfBirth: string | null;
+  email: string | null;
+  phoneNumber: string | null;
+  department: string | null;
+  qualification: string | null;
+  experienceYears: number | null;
+  employmentType: string | null;
+  specialization: string | null;
+  employmentStatus: string;
+  address: string | null;
+  homeTown: string | null;
+  nationality: string | null;
+  nextOfKinName: string | null;
+  nextOfKinPhone: string | null;
+  bio: string | null;
+  profileImageKey: string | null;
+  joinedAt: string | null;
+  createdAt: string | null;
+  portalAccountLinked?: boolean;
+}
+
+export interface TeacherAssignmentItemDto {
+  id: string;
+  academicUnitId: string;
+  unitCode: string;
+  unitName: string;
+  streamName: string | null;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  academicYearId: string;
+  yearName: string;
+  academicPeriodId: string | null;
+  periodName: string | null;
+  status: string;
+  enrolledStudentCount: number;
+  createdAt: string | null;
+}
+
+export interface TeacherRosterStudentDto {
+  enrollmentId: string;
+  studentId: string;
+  academicUnitId: string;
+  academicYearId: string;
+  admissionNumber: string;
+  firstName: string;
+  lastName: string;
+  rollNumber: string | null;
+  studentStatus: string;
+}
+
+export type AttendanceSessionType =
+  | "CLASS"
+  | "SUBJECT"
+  | "PRACTICAL"
+  | "MORNING"
+  | "AFTERNOON";
+
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
+export interface TeacherAttendanceSessionItemDto {
+  id: string;
+  academicUnitId: string;
+  unitLabel: string;
+  academicPeriodId: string | null;
+  subjectId: string | null;
+  subjectLabel: string | null;
+  sessionDate: string;
+  sessionType: AttendanceSessionType | string;
+  status: string;
+  totalStudents: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  attendancePercentage: number;
+  createdAt: string | null;
+}
+
+export interface TeacherClassPerformanceItemDto {
+  id: string;
+  enrollmentId: string;
+  studentId: string;
+  studentName: string;
+  admissionNumber: string;
+  academicUnitId: string;
+  unitLabel: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  academicPeriodId: string;
+  periodName: string;
+  totalScore: number;
+  gradeLabel: string | null;
+  gradePoints: number | null;
+  remarks: string | null;
+  passStatus: string | null;
+  calculationVersion: number;
+  status: string;
+  calculatedAt: string | null;
+}
+
+export interface TeacherPortalOverviewDto {
+  teacher: TeacherDto;
+  assignments: TeacherAssignmentItemDto[];
+  academicYears: AcademicYearDto[];
+  academicPeriods: AcademicPeriodDto[];
+  students: TeacherRosterStudentDto[];
+  examinations: ExaminationDto[];
+  assessmentComponents: AssessmentComponentDto[];
+  assessmentResults: AssessmentResultDto[];
+  attendanceSessions: TeacherAttendanceSessionItemDto[];
+  classPerformance: TeacherClassPerformanceItemDto[];
+}
+
+export interface TeacherCreateAttendanceSessionRequest {
+  academicUnitId: string;
+  academicPeriodId?: string | null;
+  subjectId?: string | null;
+  sessionDate: string;
+  sessionType?: AttendanceSessionType;
+}
+
+export interface AttendanceSessionDto {
+  id: string;
+  academicUnitId: string;
+  academicPeriodId: string | null;
+  subjectId: string | null;
+  teacherId: string | null;
+  sessionDate: string;
+  sessionType: string;
+  status: string;
+  createdAt: string | null;
+}
+
+export interface StudentAttendanceEntry {
+  studentId: string;
+  status: AttendanceStatus;
+  remarks?: string | null;
+}
+
+export interface SubmitAttendanceBatchRequest {
+  entries: StudentAttendanceEntry[];
+  markSessionCompleted: boolean;
+}
+
+export interface AttendanceRecordDto {
+  id: string;
+  sessionId: string;
+  studentId: string;
+  status: AttendanceStatus | string;
+  remarks: string | null;
+  recordedAt: string | null;
+}
+
+export interface AttendanceSummaryDto {
+  sessionId: string;
+  totalStudents: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  attendancePercentage: number;
+  records: AttendanceRecordDto[];
+}
+
+export interface EnterMarksRequest {
+  enrollmentId: string;
+  assessmentComponentId: string;
+  examinationId?: string | null;
+  marksObtained: number;
+  remarks?: string | null;
+}
+
+// ============================================================================
+// Student Portal DTOs (matching PortalDtos.StudentPortalOverviewDto)
+// ============================================================================
+
+export interface StudentDto {
+  id: string;
+  admissionNumber: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  dateOfBirth: string | null;
+  gender: string | null;
+  email: string | null;
+  phoneNumber: string | null;
+  address: string | null;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  guardianEmail: string | null;
+  profileImageKey: string | null;
+  admissionDate: string | null;
+  status: string;
+  notes: string | null;
+  createdAt: string | null;
+  portalAccountLinked?: boolean;
+}
+
+export interface StudentEnrollmentItemDto {
+  id: string;
+  academicYearId: string;
+  yearName: string;
+  yearStatus: string;
+  academicUnitId: string;
+  unitCode: string;
+  unitName: string;
+  streamName: string | null;
+  rollNumber: string | null;
+  enrollmentDate: string | null;
+  enrollmentStatus: string;
+}
+
+export interface StudentResultItemDto {
+  id: string;
+  enrollmentId: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  academicPeriodId: string;
+  periodName: string;
+  academicYearId: string;
+  yearName: string;
+  className: string;
+  totalScore: number;
+  gradeLabel: string | null;
+  gradePoints: number | null;
+  remarks: string | null;
+  passStatus: string | null;
+  calculationVersion: number;
+  status: string;
+  calculatedAt: string | null;
+}
+
+export interface StudentAttendanceRecordItemDto {
+  id: string;
+  sessionId: string;
+  sessionDate: string;
+  sessionType: string;
+  className: string | null;
+  subjectName: string | null;
+  status: AttendanceStatus | string;
+  remarks: string | null;
+  recordedAt: string | null;
+}
+
+export interface StudentAttendanceOverviewDto {
+  totalSessions: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  attendancePercentage: number;
+  records: StudentAttendanceRecordItemDto[];
+}
+
+export interface StudentInvoiceItemDto {
+  id: string;
+  invoiceNumber: string;
+  feeCategory: string;
+  totalAmount: number;
+  amountPaid: number;
+  balance: number;
+  currencyCode: string;
+  dueDate: string | null;
+  status: string;
+  overdue: boolean;
+  createdAt: string | null;
+}
+
+export interface StudentPaymentItemDto {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  feeCategory: string;
+  receiptNumber: string;
+  amountPaid: number;
+  currencyCode: string;
+  paymentMethod: string;
+  paymentDate: string;
+  notes: string | null;
+  createdAt: string | null;
+}
+
+export interface StudentFinanceOverviewDto {
+  totalBilled: number;
+  totalPaid: number;
+  totalBalance: number;
+  currencyCode: string;
+  invoices: StudentInvoiceItemDto[];
+  payments: StudentPaymentItemDto[];
+}
+
+export interface StudentLibraryBorrowingItemDto {
+  id: string;
+  resourceId: string;
+  resourceTitle: string;
+  author: string | null;
+  isbn: string | null;
+  resourceType: string;
+  shelfLocation: string | null;
+  issueDate: string;
+  dueDate: string;
+  returnDate: string | null;
+  returnCondition: string | null;
+  fineAmount: number;
+  status: string;
+  overdue: boolean;
+  overdueDays: number;
+  notes: string | null;
+}
+
+export interface StudentLibraryOverviewDto {
+  activeLoansCount: number;
+  overdueLoansCount: number;
+  totalFinesUgx: number;
+  borrowings: StudentLibraryBorrowingItemDto[];
+  catalog: ResourceDto[];
+}
+
+export interface StudentPortalOverviewDto {
+  student: StudentDto;
+  enrollments: StudentEnrollmentItemDto[];
+  academicPeriods: AcademicPeriodDto[];
+  results: StudentResultItemDto[];
+  attendance: StudentAttendanceOverviewDto;
+  finance: StudentFinanceOverviewDto;
+  library: StudentLibraryOverviewDto;
+}
+
+// ============================================================================
+// SecureStore Session Persistence & Role Resolution
+// ============================================================================
+
+export async function saveSession(session: AuthResponseData): Promise<void> {
+  const serialized = JSON.stringify(session);
+  await SecureStore.setItemAsync(SESSION_STORAGE_KEY, serialized);
+}
+
+export async function loadSavedSession(): Promise<AuthResponseData | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(SESSION_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as AuthResponseData;
+    if (!parsed?.accessToken || !parsed?.user) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSavedSession(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+export function resolveMobileRole(user: AuthenticatedUser | null | undefined): MobileRole {
+  if (!user) {
+    return "UNSUPPORTED_ON_MOBILE";
+  }
+  const normalized = (user.roles || []).map((r) => r.trim().toUpperCase());
+  if (
+    user.superAdmin ||
+    normalized.includes("SUPER_ADMIN") ||
+    normalized.includes("ROLE_SUPER_ADMIN") ||
+    normalized.includes("SCHOOL_ADMIN") ||
+    normalized.includes("ROLE_SCHOOL_ADMIN") ||
+    normalized.includes("ACCOUNTANT") ||
+    normalized.includes("ROLE_ACCOUNTANT")
+  ) {
+    return "UNSUPPORTED_ON_MOBILE";
+  }
+  if (
+    normalized.includes("TEACHER") ||
+    normalized.includes("ROLE_TEACHER") ||
+    normalized.includes("LECTURER") ||
+    normalized.includes("ROLE_LECTURER") ||
+    normalized.includes("INSTRUCTOR") ||
+    normalized.includes("ROLE_INSTRUCTOR")
+  ) {
+    return "TEACHER";
+  }
+  if (normalized.includes("STUDENT") || normalized.includes("ROLE_STUDENT")) {
+    return "STUDENT";
+  }
+  return "UNSUPPORTED_ON_MOBILE";
+}
+
+// ============================================================================
+// Internal Authenticated Fetch Helper
+// ============================================================================
+
+async function apiRequest<T>(
+  path: string,
+  options: {
+    method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+    token?: string;
+    body?: unknown;
+  } = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: options.method || "GET",
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  const text = await response.text();
+  let json: ApiEnvelope<T> | null = null;
+  if (text) {
+    try {
+      json = JSON.parse(text) as ApiEnvelope<T>;
+    } catch {
+      json = null;
+    }
+  }
+
+  if (!response.ok || (json && json.success === false)) {
+    const message = json?.message || `API request failed (${response.status})`;
+    throw new Error(message);
+  }
+
+  return (json ? json.data : undefined) as T;
+}
+
+// ============================================================================
+// Public API Functions
+// ============================================================================
 
 export async function mobileLogin(
   identifier: string,
   password: string,
-  platform: "ANDROID" | "IOS" = "ANDROID"
+  platform: "ANDROID" | "IOS" = Platform.OS === "ios" ? "IOS" : "ANDROID"
 ): Promise<AuthResponseData> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const data = await apiRequest<AuthResponseData>("/auth/login", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
+    body: {
       identifier,
       password,
       clientType: platform,
       deviceName: `STAR Mobile (${platform})`,
-    }),
+    },
   });
+  await saveSession(data);
+  return data;
+}
 
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.message || "Unable to sign in");
+export async function mobileLogout(accessToken?: string | null): Promise<void> {
+  try {
+    if (accessToken) {
+      await apiRequest<void>("/auth/logout", {
+        method: "POST",
+        token: accessToken,
+        body: {},
+      });
+    }
+  } catch {
+    // Best-effort server logout before clearing local secure storage
+  } finally {
+    await clearSavedSession();
   }
-  return json.data;
+}
+
+// Teacher Self-Service Portal (/api/v1/portal/teacher/me*)
+
+export async function fetchTeacherPortalOverview(
+  accessToken: string
+): Promise<TeacherPortalOverviewDto> {
+  return apiRequest<TeacherPortalOverviewDto>("/portal/teacher/me", {
+    method: "GET",
+    token: accessToken,
+  });
+}
+
+export async function createTeacherAttendanceSession(
+  accessToken: string,
+  payload: TeacherCreateAttendanceSessionRequest
+): Promise<AttendanceSessionDto> {
+  return apiRequest<AttendanceSessionDto>("/portal/teacher/me/attendance/sessions", {
+    method: "POST",
+    token: accessToken,
+    body: payload,
+  });
+}
+
+export async function submitTeacherAttendanceRecords(
+  accessToken: string,
+  sessionId: string,
+  payload: SubmitAttendanceBatchRequest
+): Promise<AttendanceSummaryDto> {
+  return apiRequest<AttendanceSummaryDto>(
+    `/portal/teacher/me/attendance/sessions/${encodeURIComponent(sessionId)}/records`,
+    {
+      method: "POST",
+      token: accessToken,
+      body: payload,
+    }
+  );
+}
+
+export async function enterTeacherMarks(
+  accessToken: string,
+  payload: EnterMarksRequest
+): Promise<AssessmentResultDto> {
+  return apiRequest<AssessmentResultDto>("/portal/teacher/me/marks", {
+    method: "POST",
+    token: accessToken,
+    body: payload,
+  });
+}
+
+// Student Self-Service Portal (/api/v1/portal/student/me*)
+
+export async function fetchStudentPortalOverview(
+  accessToken: string
+): Promise<StudentPortalOverviewDto> {
+  return apiRequest<StudentPortalOverviewDto>("/portal/student/me", {
+    method: "GET",
+    token: accessToken,
+  });
+}
+
+export function getStudentReportCardPdfUrl(
+  enrollmentId?: string | null,
+  academicPeriodId?: string | null
+): string {
+  const params: string[] = [];
+  if (enrollmentId && enrollmentId.trim()) {
+    params.push(`enrollmentId=${encodeURIComponent(enrollmentId.trim())}`);
+  }
+  if (academicPeriodId && academicPeriodId.trim()) {
+    params.push(`academicPeriodId=${encodeURIComponent(academicPeriodId.trim())}`);
+  }
+  const query = params.length > 0 ? `?${params.join("&")}` : "";
+  return `${API_BASE_URL}/portal/student/me/report-card/pdf${query}`;
+}
+
+export function getStudentPaymentReceiptPdfUrl(paymentId: string): string {
+  return `${API_BASE_URL}/portal/student/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`;
 }

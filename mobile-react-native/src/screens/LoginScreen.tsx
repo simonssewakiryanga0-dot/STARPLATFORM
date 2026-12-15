@@ -1,98 +1,338 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Platform } from "react-native";
-import { mobileLogin, AuthResponseData } from "../api/starApi";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { API_BASE_URL, AuthResponseData, mobileLogin } from "../api/starApi";
+
+const OFFICIAL_LOGO = require("../../assets/star-platform-logo.jpg");
 
 interface Props {
   onAuthenticated: (session: AuthResponseData) => void;
 }
 
+type RoleHint = "STUDENT" | "TEACHER";
+
 /**
- * Mobile Login Screen matching the approved STAR PLATFORM Login mockup.
- * Automatically detects the user's school from their registration code (e.g., VU-SF-1024).
+ * Mobile Login Screen preserving the unmodified official STAR PLATFORM logo
+ * and Royal Blue (#041d4d / #0d47a1), Star Red (#d32f2f), and crisp white card palette.
  */
 export function LoginScreen({ onAuthenticated }: Props) {
-  const [role, setRole] = useState<"STUDENT" | "TEACHER" | "SCHOOL_ADMIN">("STUDENT");
+  const [roleHint, setRoleHint] = useState<RoleHint>("STUDENT");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleLogin = async () => {
-    if (!identifier.trim() || !password) {
-      Alert.alert("Validation", "Please enter your Registration Number/Email and Password.");
+    const trimmedId = identifier.trim();
+    if (!trimmedId || !password) {
+      const msg = "Please enter your Registration Number / Email and Password.";
+      setErrorMessage(msg);
+      Alert.alert("Validation", msg);
       return;
     }
+
+    setErrorMessage(null);
     setLoading(true);
     try {
       const clientType = Platform.OS === "ios" ? "IOS" : "ANDROID";
-      const data = await mobileLogin(identifier.trim(), password, clientType);
-      onAuthenticated(data);
-    } catch (err: any) {
-      Alert.alert("Login Failed", err?.message || "Check your credentials and connection.");
+      const session = await mobileLogin(trimmedId, password, clientType);
+      onAuthenticated(session);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to sign in. Check your credentials and network connection.";
+      setErrorMessage(message);
+      Alert.alert("Login Failed", message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Welcome Back</Text>
-        <Text style={styles.subtitle}>Log in to your school</Text>
+    <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContainer}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.brandHeader}>
+            <View style={styles.logoFrame}>
+              <Image
+                source={OFFICIAL_LOGO}
+                style={styles.logoImage}
+                resizeMode="contain"
+                accessibilityLabel="STAR PLATFORM official logo"
+              />
+            </View>
+            <Text style={styles.brandTitle}>
+              STAR <Text style={styles.brandAccent}>PLATFORM</Text>
+            </Text>
+            <Text style={styles.brandSubtitle}>Learn • Manage • Excel</Text>
+          </View>
 
-        <View style={styles.roleRow}>
-          {(["STUDENT", "TEACHER", "SCHOOL_ADMIN"] as const).map((r) => (
+          <View style={styles.card}>
+            <Text style={styles.title}>Welcome Back</Text>
+            <Text style={styles.subtitle}>
+              Sign in to your Teacher or Student mobile portal
+            </Text>
+
+            <View style={styles.roleRow}>
+              {(["STUDENT", "TEACHER"] as const).map((hint) => {
+                const active = roleHint === hint;
+                return (
+                  <TouchableOpacity
+                    key={hint}
+                    style={[styles.pill, active && styles.pillActive]}
+                    onPress={() => {
+                      setRoleHint(hint);
+                      setErrorMessage(null);
+                    }}
+                    disabled={loading}
+                  >
+                    <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                      {hint === "STUDENT" ? "Student Portal" : "Teacher Portal"}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.label}>
+              {roleHint === "STUDENT"
+                ? "Admission Number / Email"
+                : "Staff ID / Email"}
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder={
+                roleHint === "STUDENT"
+                  ? "e.g. KSA-2026-0004 or student@school.ug"
+                  : "e.g. KSA-TEA-001 or teacher@school.ug"
+              }
+              placeholderTextColor="#7b8fa8"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              value={identifier}
+              onChangeText={setIdentifier}
+              editable={!loading}
+              returnKeyType="next"
+            />
+
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              placeholderTextColor="#7b8fa8"
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              editable={!loading}
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+            />
+
+            {errorMessage ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+
             <TouchableOpacity
-              key={r}
-              style={[styles.pill, role === r && styles.pillActive]}
-              onPress={() => setRole(r)}
+              style={[styles.loginBtn, loading && styles.loginBtnDisabled]}
+              onPress={handleLogin}
+              disabled={loading}
             >
-              <Text style={[styles.pillText, role === r && styles.pillTextActive]}>
-                {r === "SCHOOL_ADMIN" ? "School Admin" : r === "TEACHER" ? "Teacher" : "Student"}
-              </Text>
+              {loading ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.loginBtnText}>Sign In to STAR PLATFORM</Text>
+              )}
             </TouchableOpacity>
-          ))}
-        </View>
 
-        <Text style={styles.label}>Registration Number / Username</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="VU-SF-1024 — Your code tells us your school"
-          autoCapitalize="none"
-          value={identifier}
-          onChangeText={setIdentifier}
-        />
+            <Text style={styles.helperText}>
+              Your school is detected automatically from your portal account.
+            </Text>
+          </View>
 
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your password"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-
-        <TouchableOpacity style={styles.loginBtn} onPress={handleLogin} disabled={loading}>
-          <Text style={styles.loginBtnText}>{loading ? "Signing in..." : "Login"}</Text>
-        </TouchableOpacity>
-      </View>
-      <Text style={styles.footer}>Star Platform • Learn • Manage • Excel</Text>
-    </View>
+          <Text style={styles.footer}>
+            STAR PLATFORM Mobile • {API_BASE_URL}
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#041d4d", justifyContent: "center", padding: 20 },
-  card: { backgroundColor: "#ffffff", borderRadius: 20, padding: 24 },
-  title: { fontSize: 24, fontWeight: "800", color: "#041d4d", textAlign: "center" },
-  subtitle: { fontSize: 14, color: "#415a77", textAlign: "center", marginBottom: 18 },
-  roleRow: { flexDirection: "row", justifyContent: "space-between", gap: 6, marginBottom: 18 },
-  pill: { flex: 1, backgroundColor: "#e5ecf4", borderRadius: 999, paddingVertical: 8, alignItems: "center" },
-  pillActive: { backgroundColor: "#0d47a1" },
-  pillText: { fontSize: 12, fontWeight: "600", color: "#0f2544" },
-  pillTextActive: { color: "#ffffff" },
-  label: { fontSize: 13, fontWeight: "700", color: "#082d75", marginBottom: 6 },
-  input: { borderWidth: 1.5, borderColor: "#d6e4f5", borderRadius: 10, padding: 12, marginBottom: 14 },
-  loginBtn: { backgroundColor: "#0d47a1", borderRadius: 999, paddingVertical: 14, alignItems: "center", marginTop: 6 },
-  loginBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 16 },
-  footer: { color: "rgba(255,255,255,0.8)", textAlign: "center", marginTop: 22, fontSize: 13 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#041d4d",
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 28,
+  },
+  brandHeader: {
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  logoFrame: {
+    backgroundColor: "#ffffff",
+    borderRadius: 18,
+    padding: 8,
+    marginBottom: 12,
+    shadowColor: "#000000",
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  logoImage: {
+    width: 112,
+    height: 112,
+    borderRadius: 10,
+  },
+  brandTitle: {
+    fontSize: 24,
+    fontWeight: "900",
+    color: "#ffffff",
+    letterSpacing: 0.8,
+  },
+  brandAccent: {
+    color: "#ff5252",
+  },
+  brandSubtitle: {
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  card: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 22,
+    shadowColor: "#000000",
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#041d4d",
+    textAlign: "center",
+  },
+  subtitle: {
+    fontSize: 13,
+    color: "#4a6382",
+    textAlign: "center",
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  roleRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 18,
+  },
+  pill: {
+    flex: 1,
+    backgroundColor: "#e8eff9",
+    borderRadius: 999,
+    paddingVertical: 10,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#d0dff2",
+  },
+  pillActive: {
+    backgroundColor: "#0d47a1",
+    borderColor: "#0d47a1",
+  },
+  pillText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0b2e6b",
+  },
+  pillTextActive: {
+    color: "#ffffff",
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#082d75",
+    marginBottom: 6,
+  },
+  input: {
+    borderWidth: 1.5,
+    borderColor: "#cfdff2",
+    backgroundColor: "#f8fbff",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: "#041d4d",
+    marginBottom: 14,
+  },
+  errorBox: {
+    backgroundColor: "#ffebee",
+    borderColor: "#ef9a9a",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  errorText: {
+    color: "#c62828",
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  loginBtn: {
+    backgroundColor: "#d32f2f",
+    borderRadius: 999,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  loginBtnDisabled: {
+    opacity: 0.7,
+  },
+  loginBtnText: {
+    color: "#ffffff",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+  helperText: {
+    fontSize: 11.5,
+    color: "#5f7694",
+    textAlign: "center",
+    marginTop: 12,
+  },
+  footer: {
+    color: "rgba(255,255,255,0.68)",
+    textAlign: "center",
+    marginTop: 20,
+    fontSize: 11.5,
+  },
 });
