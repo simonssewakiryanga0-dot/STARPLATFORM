@@ -439,10 +439,9 @@ public class StarDesktopApp extends Application {
         container.getChildren().add(UiComponents.loadingBox("Loading Parent Portal from /api/v1/portal/parent/me..."));
         UiComponents.runAsync(apiClient::getParentPortalOverview, data -> {
             container.getChildren().clear();
-            String schoolName = UiComponents.firstText(data.path("school"), "institutionName", "name");
+            String schoolName = UiComponents.firstText(data.path("school"), "name", "institutionName");
             List<JsonNode> children = UiComponents.extractList(data.path("children"));
-            JsonNode finance = data.path("finance");
-            String currency = UiComponents.firstText(finance, "currencyCode");
+            String currency = UiComponents.firstText(data, "currencyCode");
             if ("-".equals(currency)) currency = "UGX";
 
             container.getChildren().add(UiComponents.welcomeBanner(
@@ -453,17 +452,21 @@ public class StarDesktopApp extends Application {
 
             HBox kpis = new HBox(12,
                     UiComponents.glossyKpiCard("🎓", String.valueOf(children.size()), "Linked Children", null, "kpi-blue", null),
-                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(finance.path("totalBalance"), currency), "Outstanding Fees", null, "kpi-red", null),
-                    UiComponents.glossyKpiCard("✅", UiComponents.formatMoney(finance.path("totalPaid"), currency), "Total Paid", null, "kpi-blue", null)
+                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(data.path("totalBalance"), currency), "Outstanding Fees", null, "kpi-red", null),
+                    UiComponents.glossyKpiCard("✅", UiComponents.formatMoney(data.path("totalPaid"), currency), "Total Paid", null, "kpi-blue", null)
             );
             container.getChildren().add(kpis);
 
             var childrenTable = UiComponents.buildTable(List.of(
-                    new UiComponents.ColumnSpec("Admission No", n -> UiComponents.firstText(n, "admissionNumber"), 130),
-                    new UiComponents.ColumnSpec("Student Name", n -> (UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName")).trim(), 180),
-                    new UiComponents.ColumnSpec("Class", n -> UiComponents.firstText(n, "className", "currentClassName"), 120),
+                    new UiComponents.ColumnSpec("Admission No", n -> UiComponents.firstText(n.path("student"), "admissionNumber"), 130),
+                    new UiComponents.ColumnSpec("Student Name", n -> {
+                        JsonNode st = n.path("student");
+                        return (UiComponents.firstText(st, "firstName") + " " + UiComponents.firstText(st, "lastName")).trim();
+                    }, 180),
+                    new UiComponents.ColumnSpec("Class", n -> UiComponents.firstText(n, "activeClassName", "className"), 130),
                     new UiComponents.ColumnSpec("Relationship", n -> UiComponents.firstText(n, "relationship"), 110),
-                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100)
+                    new UiComponents.ColumnSpec("Balance", n -> UiComponents.formatMoney(n.path("totalBalance"), currency), 120),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n.path("student"), "status"), 100)
             ), children, "No linked children found for this parent account yet.");
 
             Button dlReportBtn = new Button("📄 Download Selected Child Report Card PDF");
@@ -475,9 +478,13 @@ public class StarDesktopApp extends Application {
                     UiComponents.showInfo("No Child Selected", "No linked child is available for report card download.");
                     return;
                 }
-                String studentId = UiComponents.firstText(selected, "studentId", "id");
+                String studentId = UiComponents.firstText(selected.path("student"), "id");
+                if ("-".equals(studentId)) {
+                    studentId = UiComponents.firstText(selected, "studentId", "id");
+                }
+                final String targetId = studentId;
                 dlReportBtn.setDisable(true);
-                UiComponents.runAsync(() -> apiClient.downloadParentReportCardPdf(studentId), doc -> {
+                UiComponents.runAsync(() -> apiClient.downloadParentReportCardPdf(targetId), doc -> {
                     dlReportBtn.setDisable(false);
                     UiComponents.savePdfWithChooser(primaryStage, doc.bytes(), doc.filename());
                 }, err -> {
@@ -488,13 +495,16 @@ public class StarDesktopApp extends Application {
 
             container.getChildren().add(UiComponents.glassCard("Linked Children", childrenTable, dlReportBtn));
 
-            List<JsonNode> invoices = UiComponents.extractList(finance.path("invoices"));
+            List<JsonNode> invoices = new java.util.ArrayList<>();
+            for (JsonNode child : children) {
+                invoices.addAll(UiComponents.extractList(child.path("invoices")));
+            }
             final String cur = currency;
             var invTable = UiComponents.buildTable(List.of(
                     new UiComponents.ColumnSpec("Invoice #", n -> UiComponents.firstText(n, "invoiceNumber"), 130),
-                    new UiComponents.ColumnSpec("Student", n -> UiComponents.firstText(n, "studentName"), 160),
-                    new UiComponents.ColumnSpec("Fee Category", n -> UiComponents.firstText(n, "feeCategory"), 140),
+                    new UiComponents.ColumnSpec("Fee Category", n -> UiComponents.firstText(n, "feeCategory"), 150),
                     new UiComponents.ColumnSpec("Total", n -> UiComponents.formatMoney(n.path("totalAmount"), cur), 120),
+                    new UiComponents.ColumnSpec("Paid", n -> UiComponents.formatMoney(n.path("amountPaid"), cur), 120),
                     new UiComponents.ColumnSpec("Balance", n -> UiComponents.formatMoney(n.path("balance"), cur), 120),
                     new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100)
             ), invoices, "No fee invoices recorded yet.");

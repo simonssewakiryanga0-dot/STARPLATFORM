@@ -47,7 +47,10 @@ public class SupportTicketService {
         if (principal.superAdmin()) {
             return ticketRepository.findAllByOrderByCreatedAtDesc();
         }
-        if (principal.institutionId() != null) {
+        boolean isSchoolManager = (principal.roles() != null && principal.roles().stream()
+                .anyMatch(r -> "SCHOOL_ADMIN".equalsIgnoreCase(r) || "HEAD_TEACHER".equalsIgnoreCase(r) || "PRINCIPAL".equalsIgnoreCase(r)))
+                || (principal.permissions() != null && principal.permissions().contains("support.manage"));
+        if (isSchoolManager && principal.institutionId() != null) {
             return ticketRepository.findAllByInstitutionIdOrderByCreatedAtDesc(principal.institutionId());
         }
         return ticketRepository.findAllByRequesterUserIdOrderByCreatedAtDesc(principal.userId());

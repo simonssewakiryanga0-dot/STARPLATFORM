@@ -190,7 +190,7 @@ class StarApiClientTest {
         });
 
         server.createContext("/api/v1/portal/parent/me", exchange -> respond(exchange, 200, """
-                {"success":true,"data":{"school":{"institutionName":"T & T Junior School"},"children":[{"studentId":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Nankinga","relationship":"MOTHER","status":"ACTIVE"}],"finance":{"currencyCode":"UGX","totalBalance":150000,"totalPaid":600000,"invoices":[]}}}
+                {"success":true,"data":{"school":{"name":"T & T Junior School"},"totalBilled":750000,"totalPaid":600000,"totalBalance":150000,"currencyCode":"UGX","children":[{"student":{"id":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Nankinga","status":"ACTIVE"},"relationship":"MOTHER","activeClassName":"P.5 A","totalBalance":150000,"invoices":[]}]}}
                 """));
 
         server.createContext("/api/v1/auth/logout", exchange -> respond(exchange, 200, "{\"success\":true}"));
@@ -323,9 +323,10 @@ class StarApiClientTest {
     void supportsParentPortalOverviewEndpoint() throws Exception {
         client.login("parent@ttjs.ac.ug", "StrongPass#2026");
         JsonNode overview = client.getParentPortalOverview();
-        assertEquals("T & T Junior School", overview.path("school").path("institutionName").asText());
+        assertEquals("T & T Junior School", overview.path("school").path("name").asText());
         assertEquals(1, overview.path("children").size());
-        assertEquals(150000, overview.path("finance").path("totalBalance").asInt());
+        assertEquals("KSA-2026-0001", overview.path("children").get(0).path("student").path("admissionNumber").asText());
+        assertEquals(150000, overview.path("totalBalance").asInt());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {

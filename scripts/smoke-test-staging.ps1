@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
 End-to-end Option A Production Staging Smoke Test for STAR PLATFORM.
 Verifies Nginx reverse proxy, security headers, PostgreSQL 16 Forced RLS,
@@ -249,7 +249,7 @@ Assert-True ([bool]$parToken) "Parent login succeeded ($parentEmail)"
 
 $parOverview = Invoke-StarApi -Method "GET" -Path "/portal/parent/me" -Token $parToken
 $linkedCount = @($parOverview.Json.data.children).Count
-Assert-True ($linkedCount -eq 1 -and [decimal]$parOverview.Json.data.finance.totalBalance -eq 650000) "Parent Portal sees 1 linked child and UGX 650,000 fee balance"
+Assert-True ($linkedCount -eq 1 -and [decimal]$parOverview.Json.data.totalBalance -eq 650000) "Parent Portal sees 1 linked child and UGX 650,000 fee balance"
 
 $stuLogin = Invoke-StarApi -Method "POST" -Path "/auth/login" -Body @{
     identifier = $stuUsername
@@ -282,7 +282,7 @@ if ($VerifyRestartPersistence -and -not $SkipDockerChecks) {
 
     $parLogin2 = Invoke-StarApi -Method "POST" -Path "/auth/login" -Body @{ identifier = $parentEmail; password = $parentPass; clientType = "WEB" }
     $parOverview2 = Invoke-StarApi -Method "GET" -Path "/portal/parent/me" -Token $parLogin2.Json.data.accessToken
-    Assert-True ([decimal]$parOverview2.Json.data.finance.totalBalance -eq 650000) "Parent linked child & UGX invoice persisted across container restart"
+    Assert-True ([decimal]$parOverview2.Json.data.totalBalance -eq 650000) "Parent linked child & UGX invoice persisted across container restart"
 } else {
     Write-Host "  [INFO] Pass -VerifyRestartPersistence when running against Docker to automate restart check."
 }
