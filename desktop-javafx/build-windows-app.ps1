@@ -1,11 +1,23 @@
 ﻿<#
 .SYNOPSIS
-Builds the native Windows desktop application (STAR PLATFORM.exe) with embedded
-official STAR PLATFORM logo using JDK 21 jpackage, installs it to
-%LOCALAPPDATA%\Programs\STAR PLATFORM, and registers it in Windows Start Menu / Search.
+Builds the native Windows desktop application (STAR PLATFORM.exe) and optional
+single-file Windows Setup Installer (STAR PLATFORM-1.0.0.exe) with embedded
+official STAR PLATFORM logo using JDK 21 jpackage.
+
+.EXAMPLE
+.\build-windows-app.ps1
+Builds STAR PLATFORM.exe app-image, installs to %LOCALAPPDATA%\Programs\STAR PLATFORM,
+and registers Windows Start Menu / Search and Desktop shortcuts.
+
+.EXAMPLE
+.\build-windows-app.ps1 -BuildInstaller
+Also builds a single-file redistributable Windows Setup Installer:
+desktop-javafx\target\dist\STAR PLATFORM-1.0.0.exe
 #>
 param(
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    [switch]$BuildInstaller,
+    [string]$AppVersion = "1.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,7 +71,7 @@ Write-Host "[2/4] Building native Windows app (STAR PLATFORM.exe) with jpackage.
 & $jpackageExe `
     --type app-image `
     --name "STAR PLATFORM" `
-    --app-version "1.0.0" `
+    --app-version $AppVersion `
     --vendor "STAR PLATFORM" `
     --description "STAR PLATFORM - Multi-School Management System" `
     --icon $iconPath `
@@ -68,7 +80,7 @@ Write-Host "[2/4] Building native Windows app (STAR PLATFORM.exe) with jpackage.
     --main-class "com.starplatform.desktop.StarDesktopLauncher" `
     --dest $distDir
 if ($LASTEXITCODE -ne 0) {
-    throw "jpackage failed with exit code $LASTEXITCODE"
+    throw "jpackage app-image failed with exit code $LASTEXITCODE"
 }
 
 $builtAppDir = Join-Path $distDir "STAR PLATFORM"
@@ -77,6 +89,43 @@ if (-not (Test-Path $builtExe)) {
     throw "Expected executable not found: $builtExe"
 }
 Write-Host "Built native executable: $builtExe"
+
+if ($BuildInstaller) {
+    $localWix = Join-Path $env:LOCALAPPDATA "star-tools\wix314"
+    if ((Test-Path (Join-Path $localWix "candle.exe")) -and ($env:PATH -notlike "*$localWix*")) {
+        $env:PATH = "$localWix;$env:PATH"
+    }
+    if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue) -or -not (Get-Command light.exe -ErrorAction SilentlyContinue)) {
+        throw "WiX Toolset 3.x (candle.exe & light.exe) is required for -BuildInstaller. Install WiX 3.14 into $localWix or add it to PATH."
+    }
+
+    Write-Host "[2b/4] Building redistributable Windows Setup Installer (STAR PLATFORM-$AppVersion.exe)..."
+    & $jpackageExe `
+        --type exe `
+        --name "STAR PLATFORM" `
+        --app-version $AppVersion `
+        --vendor "STAR PLATFORM" `
+        --copyright "Copyright (c) STAR PLATFORM" `
+        --description "STAR PLATFORM - Multi-School Management System" `
+        --icon $iconPath `
+        --app-image $builtAppDir `
+        --win-per-user-install `
+        --win-dir-chooser `
+        --win-menu `
+        --win-menu-group "STAR PLATFORM" `
+        --win-shortcut `
+        --win-shortcut-prompt `
+        --win-upgrade-uuid "7e84b1c2-5a9d-4c3f-9d1a-3b8f6e2041a9" `
+        --dest $distDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "jpackage exe installer failed with exit code $LASTEXITCODE"
+    }
+
+    $installerExe = Join-Path $distDir "STAR PLATFORM-$AppVersion.exe"
+    if (Test-Path $installerExe) {
+        Write-Host "Built Windows Setup Installer: $installerExe ($((Get-Item $installerExe).Length) bytes)"
+    }
+}
 
 if (-not $SkipInstall) {
     $installDir = Join-Path $env:LOCALAPPDATA "Programs\STAR PLATFORM"
