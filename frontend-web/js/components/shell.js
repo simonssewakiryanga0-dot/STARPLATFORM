@@ -30,6 +30,7 @@ export const ROLE_MENUS = {
         { id: "sc-marks", label: "Marks & Grading", icon: "📊" },
         { id: "sc-reports", label: "Report Cards", icon: "📄" },
         { id: "sc-finance", label: "School Finance", icon: "💰" },
+        { id: "sc-billing", label: "Subscription & Billing", icon: "👑" },
         { id: "sc-library", label: "Library Management", icon: "📖" },
         { id: "sc-notifications", label: "Notifications", icon: "📢" },
         { id: "sc-settings", label: "School Settings", icon: "⚙️" },

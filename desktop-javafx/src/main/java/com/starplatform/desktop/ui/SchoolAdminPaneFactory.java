@@ -820,6 +820,160 @@ public class SchoolAdminPaneFactory {
         }, ex -> host.getChildren().setAll(errorCard("Unable to load notices and support history", ex)));
     }
 
+    public Node buildBillingView() {
+        StackPane host = new StackPane();
+        loadBillingInto(host);
+        return host;
+    }
+
+    private void loadBillingInto(StackPane host) {
+        host.getChildren().setAll(UiComponents.loadingBox("Loading STAR PLATFORM subscription & billing..."));
+        UiComponents.runAsync(api::getSchoolBillingOverview, data -> {
+            VBox page = new VBox(16);
+            JsonNode sub = data.path("currentSubscription");
+            JsonNode ent = data.path("entitlements");
+            String activePlan = !sub.isMissingNode() && !sub.isNull()
+                    ? UiComponents.firstText(sub, "planName", "planCode")
+                    : UiComponents.firstText(ent, "effectivePlanName", "effectivePlanCode");
+            String endsAt = (!sub.isMissingNode() && !sub.isNull() && !sub.path("endsAt").isNull())
+                    ? UiComponents.shortTimestamp(sub.path("endsAt").asText(""))
+                    : "Free Tier";
+            String curr = UiComponents.firstText(data, "currencyCode");
+            if ("-".equals(curr)) curr = "UGX";
+            List<JsonNode> plans = UiComponents.extractList(data.path("availablePlans"));
+            List<JsonNode> payments = UiComponents.extractList(data.path("payments"));
+
+            page.getChildren().add(UiComponents.heroBanner(
+                    "Subscription & Billing — STAR PLATFORM",
+                    "View your active STAR PLATFORM plan, renew or upgrade in UGX, and download official receipts."
+            ));
+
+            HBox kpis = new HBox(14,
+                    UiComponents.glossyKpiCard("👑", activePlan, "Active Plan", null, "kpi-blue", null),
+                    UiComponents.glossyKpiCard("📅", endsAt, "Valid Until", null, "kpi-red", null),
+                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(data.path("totalPaidUgx"), curr), "Total Paid to STAR PLATFORM", null, "kpi-green", null)
+            );
+            page.getChildren().add(kpis);
+
+            final String currency = curr;
+            TableView<JsonNode> plansTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Code", n -> UiComponents.firstText(n, "planCode"), 110),
+                    new UiComponents.ColumnSpec("Plan Name", n -> UiComponents.firstText(n, "planName"), 150),
+                    new UiComponents.ColumnSpec("Interval", n -> UiComponents.firstText(n, "billingInterval"), 100),
+                    new UiComponents.ColumnSpec("Price", n -> UiComponents.formatMoney(n.path("priceAmount"), currency), 130)
+            ), plans, "No subscription plans available yet.");
+
+            // Checkout form
+            List<JsonNode> paidPlans = plans.stream()
+                    .filter(p -> p.path("priceAmount").asDouble(0) > 0 && !"FREE".equalsIgnoreCase(p.path("billingInterval").asText()))
+                    .toList();
+            ComboBox<String> planBox = new ComboBox<>(FXCollections.observableArrayList(
+                    paidPlans.stream().map(p -> p.path("planCode").asText()).toList()));
+            if (!paidPlans.isEmpty()) planBox.setValue(paidPlans.get(0).path("planCode").asText());
+            planBox.setMaxWidth(Double.MAX_VALUE);
+
+            ComboBox<Integer> periodsBox = new ComboBox<>(FXCollections.observableArrayList(1, 2, 3, 6, 12));
+            periodsBox.setValue(1);
+            periodsBox.setMaxWidth(Double.MAX_VALUE);
+
+            ComboBox<String> methodBox = new ComboBox<>(FXCollections.observableArrayList(
+                    "MTN_MOMO", "AIRTEL_MONEY", "CARD", "BANK_TRANSFER"));
+            methodBox.setValue("MTN_MOMO");
+            methodBox.setMaxWidth(Double.MAX_VALUE);
+
+            TextField phoneField = new TextField();
+            phoneField.setPromptText("+256 772 000 000");
+            TextField notesField = new TextField();
+            notesField.setPromptText("Optional payment note");
+            Label feedback = new Label();
+            feedback.setWrapText(true);
+
+            final String[] idempKey = {"dsksub-" + java.util.UUID.randomUUID()};
+            planBox.setOnAction(ev -> idempKey[0] = "dsksub-" + java.util.UUID.randomUUID());
+            periodsBox.setOnAction(ev -> idempKey[0] = "dsksub-" + java.util.UUID.randomUUID());
+
+            Button payBtn = new Button("💳 Pay Subscription Now");
+            payBtn.getStyleClass().add("btn-primary");
+            payBtn.setDisable(paidPlans.isEmpty());
+            payBtn.setOnAction(ev -> {
+                if (planBox.getValue() == null || planBox.getValue().isBlank()) {
+                    feedback.getStyleClass().setAll("error-label");
+                    feedback.setText("Select a paid UGX subscription plan.");
+                    return;
+                }
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("planCode", planBox.getValue());
+                payload.put("billingPeriods", periodsBox.getValue());
+                payload.put("paymentMethod", methodBox.getValue());
+                if (!phoneField.getText().isBlank()) payload.put("payerPhone", phoneField.getText().trim());
+                if (!notesField.getText().isBlank()) payload.put("notes", notesField.getText().trim());
+                payload.put("idempotencyKey", idempKey[0]);
+
+                payBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.checkoutSubscription(payload), res -> {
+                    payBtn.setDisable(false);
+                    idempKey[0] = "dsksub-" + java.util.UUID.randomUUID();
+                    String recNo = UiComponents.firstText(res.path("payment"), "receiptNumber");
+                    UiComponents.showInfo("Subscription Activated",
+                            "STAR PLATFORM subscription payment succeeded! Receipt: " + recNo);
+                    loadBillingInto(host);
+                }, err -> {
+                    payBtn.setDisable(false);
+                    feedback.getStyleClass().setAll("error-label");
+                    feedback.setText(err.getMessage());
+                });
+            });
+
+            VBox plansCard = UiComponents.glassCard("1. Available Plans (" + plans.size() + ")", plansTable);
+            HBox.setHgrow(plansCard, Priority.ALWAYS);
+            VBox checkoutCard = UiComponents.glassCard("2. Pay Subscription Now (UGX)", new VBox(8,
+                    UiComponents.formField("Plan *", planBox),
+                    UiComponents.formField("Billing Periods", periodsBox),
+                    UiComponents.formField("Payment Method *", methodBox),
+                    UiComponents.formField("Payer Phone", phoneField),
+                    UiComponents.formField("Notes", notesField),
+                    feedback,
+                    payBtn
+            ));
+            checkoutCard.setMinWidth(320);
+
+            TableView<JsonNode> historyTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Receipt No.", n -> UiComponents.firstText(n, "receiptNumber"), 150),
+                    new UiComponents.ColumnSpec("Plan", n -> UiComponents.firstText(n, "planName", "planCode"), 130),
+                    new UiComponents.ColumnSpec("Amount", n -> UiComponents.formatMoney(n.path("amountUgx"), currency), 120),
+                    new UiComponents.ColumnSpec("Method", n -> UiComponents.firstText(n, "paymentMethod"), 115),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "paymentStatus"), 95),
+                    new UiComponents.ColumnSpec("Paid On", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "paidAt")), 140)
+            ), payments, "No subscription payments recorded yet.");
+
+            Button dlReceiptBtn = new Button("📄 Download Selected Subscription Receipt PDF");
+            dlReceiptBtn.getStyleClass().add("btn-primary");
+            dlReceiptBtn.setOnAction(ev -> {
+                JsonNode sel = historyTable.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Receipt", "Please click a subscription payment row first.");
+                    return;
+                }
+                String payId = UiComponents.firstText(sel, "id");
+                dlReceiptBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.downloadSubscriptionReceiptPdf(payId), doc -> {
+                    dlReceiptBtn.setDisable(false);
+                    UiComponents.savePdfWithChooser(host.getScene() != null ? host.getScene().getWindow() : null,
+                            doc.bytes(), doc.filename());
+                }, err -> {
+                    dlReceiptBtn.setDisable(false);
+                    UiComponents.showError("Receipt Download Failed", err.getMessage());
+                });
+            });
+
+            page.getChildren().addAll(
+                    new HBox(14, plansCard, checkoutCard),
+                    UiComponents.glassCard("3. Subscription Payment History (" + payments.size() + ")", new VBox(10, dlReceiptBtn, historyTable))
+            );
+            host.getChildren().setAll(page);
+        }, ex -> host.getChildren().setAll(errorCard("Unable to load subscription billing", ex)));
+    }
+
     private Node errorCard(String title, Throwable ex) {
         Label msg = new Label(ex.getMessage() != null ? ex.getMessage() : "Unexpected error communicating with backend.");
         msg.getStyleClass().add("error-label");

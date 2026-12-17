@@ -1610,55 +1610,96 @@ async function renderPlatformPaymentsManager() {
         html: `
             <section class="hero-banner">
                 <div>
-                    <h2>Multi-School Payment Oversight</h2>
-                    <p>Review aggregated UGX fee collections across schools, then explicitly select a school before inspecting individual payments or downloading receipts.</p>
+                    <h2>Platform Revenue &amp; Multi-School Payment Oversight</h2>
+                    <p>Track STAR PLATFORM's own subscription revenue from schools separately from individual school fee collections.</p>
                 </div>
                 <button type="button" class="btn btn-ghost" id="sa-pay-refresh">🔄 Refresh</button>
             </section>
 
             <div id="sa-pay-banner"></div>
 
-            <section class="kpi-grid" aria-live="polite">
-                <div class="kpi-card green"><div class="kpi-icon">💰</div><div><div class="kpi-value" id="sa-pay-kpi-collected">UGX 0</div><div class="kpi-label">Total Collected (All Schools)</div></div></div>
-                <div class="kpi-card red"><div class="kpi-icon">🧾</div><div><div class="kpi-value" id="sa-pay-kpi-pending">UGX 0</div><div class="kpi-label">Outstanding Balance</div></div></div>
-                <div class="kpi-card blue"><div class="kpi-icon">💳</div><div><div class="kpi-value" id="sa-pay-kpi-count">0</div><div class="kpi-label">Total Payments</div></div></div>
-                <div class="kpi-card purple"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-pay-kpi-schools">0</div><div class="kpi-label">Registered Schools</div></div></div>
-            </section>
+            <div class="portal-tabs" role="tablist" aria-label="Super Admin Payment Views" style="margin-bottom:var(--space-4);display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="sa-pay-tab-subs" role="tab" aria-selected="true">
+                    👑 My Subscription Revenue (Schools → STAR PLATFORM)
+                </button>
+                <button type="button" class="btn btn-outline" id="sa-pay-tab-fees" role="tab" aria-selected="false">
+                    🏫 School Fee Collections Oversight (Parents &amp; Students → Schools)
+                </button>
+            </div>
 
-            <div class="glass-card" style="margin-bottom:18px;">
-                <div class="card-header">
-                    <h3>📊 Aggregated Payments by School (Read-Only)</h3>
-                    <span class="badge badge-info">Tenant-Safe Rollup</span>
-                </div>
-                <div class="card-body" id="sa-pay-schools-table">
-                    <div class="empty-state">Loading aggregated school payment totals...</div>
+            <!-- TAB 1: MY SUBSCRIPTION REVENUE (SCHOOLS -> STAR PLATFORM) -->
+            <div id="sa-pay-panel-subs">
+                <section class="kpi-grid" aria-live="polite">
+                    <div class="kpi-card green"><div class="kpi-icon">👑</div><div><div class="kpi-value" id="sa-sub-kpi-revenue">UGX 0</div><div class="kpi-label">STAR PLATFORM Subscription Revenue</div></div></div>
+                    <div class="kpi-card blue"><div class="kpi-icon">🧾</div><div><div class="kpi-value" id="sa-sub-kpi-count">0</div><div class="kpi-label">Subscription Payments</div></div></div>
+                    <div class="kpi-card purple"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-sub-kpi-schools">0</div><div class="kpi-label">Paying Schools</div></div></div>
+                </section>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>👑 Subscription Payments Ledger (Schools → STAR PLATFORM)</h3>
+                        <span class="badge badge-success">Platform Revenue</span>
+                    </div>
+                    <div class="card-body" id="sa-sub-ledger-host">
+                        <div class="empty-state">Loading STAR PLATFORM subscription revenue...</div>
+                    </div>
                 </div>
             </div>
 
-            <div class="glass-card" id="sa-pay-scoped-card">
-                <div class="card-header">
-                    <h3>🏫 Explicit School Payment Workspace</h3>
-                    <div class="sa-row-actions">
-                        <select id="sa-pay-school-select" class="form-control" style="min-width:240px;">
-                            <option value="">-- Explicitly select a school to act --</option>
-                        </select>
-                        <button type="button" class="btn btn-primary btn-sm" id="sa-pay-load-school-btn">Load School Payments</button>
+            <!-- TAB 2: SCHOOL FEE COLLECTIONS OVERSIGHT (PARENTS & STUDENTS -> SCHOOLS) -->
+            <div id="sa-pay-panel-fees" hidden>
+                <section class="kpi-grid" aria-live="polite">
+                    <div class="kpi-card green"><div class="kpi-icon">💰</div><div><div class="kpi-value" id="sa-pay-kpi-collected">UGX 0</div><div class="kpi-label">Total Fee Collections (All Schools)</div></div></div>
+                    <div class="kpi-card red"><div class="kpi-icon">🧾</div><div><div class="kpi-value" id="sa-pay-kpi-pending">UGX 0</div><div class="kpi-label">Outstanding School Balances</div></div></div>
+                    <div class="kpi-card blue"><div class="kpi-icon">💳</div><div><div class="kpi-value" id="sa-pay-kpi-count">0</div><div class="kpi-label">Total School Fee Payments</div></div></div>
+                    <div class="kpi-card purple"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-pay-kpi-schools">0</div><div class="kpi-label">Registered Schools</div></div></div>
+                </section>
+
+                <div class="glass-card" style="margin-bottom:18px;">
+                    <div class="card-header">
+                        <h3>📊 Aggregated Fee Collections by School (Read-Only)</h3>
+                        <span class="badge badge-info">Tenant-Safe Rollup</span>
+                    </div>
+                    <div class="card-body" id="sa-pay-schools-table">
+                        <div class="empty-state">Loading aggregated school payment totals...</div>
                     </div>
                 </div>
-                <div class="card-body" id="sa-pay-scoped-body">
-                    <div class="sa-alert warning" role="status">
-                        <strong>School Selection Required:</strong> Select a school from the dropdown or click <em>Select School</em> in the table above before viewing individual payments or downloading official receipts.
+
+                <div class="glass-card" id="sa-pay-scoped-card">
+                    <div class="card-header">
+                        <h3>🏫 Explicit School Payment Workspace</h3>
+                        <div class="sa-row-actions">
+                            <select id="sa-pay-school-select" class="form-control" style="min-width:240px;">
+                                <option value="">-- Explicitly select a school to act --</option>
+                            </select>
+                            <button type="button" class="btn btn-primary btn-sm" id="sa-pay-load-school-btn">Load School Payments</button>
+                        </div>
+                    </div>
+                    <div class="card-body" id="sa-pay-scoped-body">
+                        <div class="sa-alert warning" role="status">
+                            <strong>School Selection Required:</strong> Select a school from the dropdown or click <em>Select School</em> in the table above before viewing individual payments or downloading official receipts.
+                        </div>
                     </div>
                 </div>
             </div>
         `,
         bind: (root) => {
             const state = {
+                activeTab: "subs",
                 summary: null,
+                subRevenue: null,
                 selectedSchoolId: ""
             };
 
             const banner = root.querySelector("#sa-pay-banner");
+            const tabSubsBtn = root.querySelector("#sa-pay-tab-subs");
+            const tabFeesBtn = root.querySelector("#sa-pay-tab-fees");
+            const panelSubs = root.querySelector("#sa-pay-panel-subs");
+            const panelFees = root.querySelector("#sa-pay-panel-fees");
+            const subKpiRevenue = root.querySelector("#sa-sub-kpi-revenue");
+            const subKpiCount = root.querySelector("#sa-sub-kpi-count");
+            const subKpiSchools = root.querySelector("#sa-sub-kpi-schools");
+            const subLedgerHost = root.querySelector("#sa-sub-ledger-host");
             const kpiCollected = root.querySelector("#sa-pay-kpi-collected");
             const kpiPending = root.querySelector("#sa-pay-kpi-pending");
             const kpiCount = root.querySelector("#sa-pay-kpi-count");
@@ -1668,6 +1709,108 @@ async function renderPlatformPaymentsManager() {
             const loadSchoolBtn = root.querySelector("#sa-pay-load-school-btn");
             const scopedBody = root.querySelector("#sa-pay-scoped-body");
             const refreshBtn = root.querySelector("#sa-pay-refresh");
+
+            function switchTab(tab) {
+                state.activeTab = tab;
+                const isSubs = tab === "subs";
+                panelSubs.hidden = !isSubs;
+                panelFees.hidden = isSubs;
+                tabSubsBtn.className = isSubs ? "btn btn-primary" : "btn btn-outline";
+                tabFeesBtn.className = !isSubs ? "btn btn-primary" : "btn btn-outline";
+                tabSubsBtn.setAttribute("aria-selected", String(isSubs));
+                tabFeesBtn.setAttribute("aria-selected", String(!isSubs));
+            }
+
+            async function downloadSubscriptionReceipt(paymentId, receiptNumber, btn) {
+                const orig = btn.textContent;
+                btn.disabled = true;
+                btn.textContent = "⏳ Downloading...";
+                try {
+                    const blob = await apiRequest(
+                        `/super-admin/payments/subscriptions/${encodeURIComponent(paymentId)}/receipt/pdf`,
+                        { headers: { Accept: "application/pdf, application/json" } }
+                    );
+                    if (!(blob instanceof Blob) || blob.size === 0) {
+                        throw new Error("Empty subscription receipt PDF returned.");
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `star-subscription-receipt-${receiptNumber || paymentId}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    showToast(`Subscription receipt ${receiptNumber || ""} downloaded.`, "success");
+                } catch (err) {
+                    setBanner("error", `Failed to download subscription receipt: ${err.message}`);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = orig;
+                }
+            }
+
+            async function loadSubscriptionRevenue() {
+                try {
+                    const res = await apiRequest("/super-admin/payments/subscriptions");
+                    const rev = res.data;
+                    state.subRevenue = rev;
+                    const curr = rev?.currencyCode || "UGX";
+                    subKpiRevenue.textContent = formatMoney(rev?.totalRevenueUgx, curr);
+                    subKpiCount.textContent = String(rev?.totalPaymentsCount ?? 0);
+                    subKpiSchools.textContent = String(rev?.payingSchoolsCount ?? 0);
+
+                    const rows = rev?.payments || [];
+                    if (rows.length === 0) {
+                        subLedgerHost.innerHTML = `<div class="empty-state">No school subscription payments recorded yet. Schools can pay from their <strong>Subscription &amp; Billing</strong> page.</div>`;
+                        return;
+                    }
+                    subLedgerHost.innerHTML = `
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Receipt No</th>
+                                        <th>School</th>
+                                        <th>Plan</th>
+                                        <th>Amount</th>
+                                        <th>Method</th>
+                                        <th>Payer Phone</th>
+                                        <th>Status</th>
+                                        <th>Paid Date</th>
+                                        <th>Receipt PDF</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${rows.map((p) => `
+                                        <tr>
+                                            <td><strong>${escapeHtml(p.receiptNumber)}</strong></td>
+                                            <td><strong>${escapeHtml(p.institutionName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(p.institutionCode)}</small></td>
+                                            <td>${escapeHtml(p.planName)} <small style="color:var(--text-muted);">(${escapeHtml(p.billingInterval)})</small></td>
+                                            <td><strong>${escapeHtml(formatMoney(p.amountUgx, p.currencyCode))}</strong></td>
+                                            <td><span class="badge badge-info">${escapeHtml((p.paymentMethod || "").replace(/_/g, " "))}</span></td>
+                                            <td>${escapeHtml(p.payerPhone || "-")}</td>
+                                            <td><span class="badge badge-success">${escapeHtml(p.paymentStatus)}</span></td>
+                                            <td>${escapeHtml(p.paidAt ? String(p.paidAt).slice(0, 10) : "-")}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-outline btn-sm sa-sub-receipt-btn" data-pay-id="${escapeHtml(p.id)}" data-receipt-no="${escapeHtml(p.receiptNumber)}">
+                                                    📄 Receipt PDF
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                    subLedgerHost.querySelectorAll(".sa-sub-receipt-btn").forEach((btn) => {
+                        btn.addEventListener("click", () => downloadSubscriptionReceipt(btn.dataset.payId, btn.dataset.receiptNo, btn));
+                    });
+                } catch (err) {
+                    subLedgerHost.innerHTML = `<div class="empty-state">Unable to load subscription revenue: ${escapeHtml(err.message)}</div>`;
+                }
+            }
 
             function setBanner(type, message) {
                 banner.innerHTML = message
@@ -1862,6 +2005,8 @@ async function renderPlatformPaymentsManager() {
                 }
             }
 
+            tabSubsBtn.addEventListener("click", () => switchTab("subs"));
+            tabFeesBtn.addEventListener("click", () => switchTab("fees"));
             loadSchoolBtn.addEventListener("click", () => {
                 if (!schoolSelect.value) {
                     setBanner("warning", "Please explicitly select a school before viewing or acting on school payments.");
@@ -1869,8 +2014,12 @@ async function renderPlatformPaymentsManager() {
                 }
                 loadSelectedSchoolPayments(schoolSelect.value);
             });
-            refreshBtn.addEventListener("click", loadSummary);
+            refreshBtn.addEventListener("click", async () => {
+                await Promise.all([loadSubscriptionRevenue(), loadSummary()]);
+            });
 
+            switchTab("subs");
+            loadSubscriptionRevenue();
             loadSummary();
         }
     };

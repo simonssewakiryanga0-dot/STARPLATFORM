@@ -252,13 +252,58 @@ export async function renderStudentPortal(initialTab = "overview") {
             <div class="portal-panel" data-sp-panel="finance" ${safeTab === "finance" ? "" : "hidden"}>
                 <div class="portal-mini-stats" id="sp-fin-stats" style="margin-bottom:var(--space-4);"></div>
 
-                <div class="glass-card">
-                    <div class="card-header">
-                        <h3>🧾 My Fee Invoices</h3>
-                        <span class="badge badge-info" id="sp-inv-badge">0 invoices</span>
+                <div class="grid-2-1" style="margin-bottom:var(--space-4);">
+                    <div class="glass-card">
+                        <div class="card-header">
+                            <h3>🧾 My Fee Invoices</h3>
+                            <span class="badge badge-info" id="sp-inv-badge">0 invoices</span>
+                        </div>
+                        <div class="card-body" id="sp-invoices-container">
+                            <div class="empty-state">Loading your fee invoices...</div>
+                        </div>
                     </div>
-                    <div class="card-body" id="sp-invoices-container">
-                        <div class="empty-state">Loading your fee invoices...</div>
+
+                    <div class="glass-card">
+                        <div class="card-header">
+                            <h3>💳 Pay Fees Now (UGX)</h3>
+                            <span class="badge badge-success">Instant Receipt</span>
+                        </div>
+                        <div class="card-body">
+                            <div id="sp-pay-form-msg"></div>
+                            <form id="sp-pay-form" novalidate>
+                                <div class="form-group">
+                                    <label for="sp-pay-invoice">Select Unpaid / Partial Invoice *</label>
+                                    <select id="sp-pay-invoice" class="form-control" required>
+                                        <option value="">-- Select invoice to pay --</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="sp-pay-amount">Amount to Pay (UGX) *</label>
+                                    <input id="sp-pay-amount" type="number" min="1" step="1" class="form-control" placeholder="e.g. 150000" required>
+                                    <small id="sp-pay-balance-hint" style="color:var(--text-muted);display:block;margin-top:4px;"></small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="sp-pay-method">Payment Method *</label>
+                                    <select id="sp-pay-method" class="form-control" required>
+                                        <option value="MOBILE_MONEY">Mobile Money (MTN / Airtel)</option>
+                                        <option value="BANK_TRANSFER">Bank Transfer</option>
+                                        <option value="ONLINE">Online / Card</option>
+                                        <option value="CASH">Cash</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="sp-pay-phone">Payer Phone Number</label>
+                                    <input id="sp-pay-phone" type="tel" class="form-control" placeholder="+256 772 000 000" maxlength="30">
+                                </div>
+                                <div class="form-group">
+                                    <label for="sp-pay-notes">Notes / Reference (Optional)</label>
+                                    <input id="sp-pay-notes" type="text" class="form-control" placeholder="e.g. Partial tuition payment" maxlength="200">
+                                </div>
+                                <button type="submit" class="btn btn-success" id="sp-pay-submit-btn" style="width:100%;">
+                                    💳 Pay Fees Now
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
 
@@ -355,6 +400,23 @@ function initStudentPortalController(root, initialTab) {
     const invoicesContainer = root.querySelector("#sp-invoices-container");
     const payBadge = root.querySelector("#sp-pay-badge");
     const paymentsContainer = root.querySelector("#sp-payments-container");
+    const payForm = root.querySelector("#sp-pay-form");
+    const payFormMsg = root.querySelector("#sp-pay-form-msg");
+    const payInvSelect = root.querySelector("#sp-pay-invoice");
+    const payAmountInput = root.querySelector("#sp-pay-amount");
+    const payBalanceHint = root.querySelector("#sp-pay-balance-hint");
+    const payMethodSelect = root.querySelector("#sp-pay-method");
+    const payPhoneInput = root.querySelector("#sp-pay-phone");
+    const payNotesInput = root.querySelector("#sp-pay-notes");
+    const paySubmitBtn = root.querySelector("#sp-pay-submit-btn");
+
+    function createStudentIdempotencyKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return `stupay-${window.crypto.randomUUID()}`;
+        }
+        return `stupay-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+    }
+    state.payIdempotencyKey = createStudentIdempotencyKey();
 
     const libStats = root.querySelector("#sp-lib-stats");
     const loansBadge = root.querySelector("#sp-loans-badge");
@@ -709,6 +771,36 @@ function initStudentPortalController(root, initialTab) {
         `;
 
         const invoices = fin.invoices || [];
+        const payableInvoices = invoices.filter((inv) =>
+            inv.status !== "PAID" && inv.status !== "CANCELLED" && Number(inv.balance || 0) > 0
+        );
+        if (payInvSelect) {
+            const prevInvId = payInvSelect.value;
+            payInvSelect.innerHTML = payableInvoices.length === 0
+                ? `<option value="">All invoices are fully paid!</option>`
+                : `<option value="">-- Select invoice to pay --</option>` + payableInvoices.map((inv) =>
+                    `<option value="${escapeHtml(inv.id)}">${escapeHtml(inv.invoiceNumber)} — ${escapeHtml(inv.feeCategory)} (Bal: ${escapeHtml(formatUgx(inv.balance, inv.currencyCode))})</option>`
+                ).join("");
+            if (prevInvId && payableInvoices.some((i) => i.id === prevInvId)) {
+                payInvSelect.value = prevInvId;
+            } else if (payableInvoices.length > 0) {
+                payInvSelect.value = payableInvoices[0].id;
+            }
+            const activeInv = payableInvoices.find((i) => i.id === payInvSelect.value);
+            if (activeInv) {
+                payAmountInput.max = String(Math.round(Number(activeInv.balance || 0)));
+                if (!payAmountInput.value || Number(payAmountInput.value) > Number(activeInv.balance || 0)) {
+                    payAmountInput.value = String(Math.round(Number(activeInv.balance || 0)));
+                }
+                payBalanceHint.textContent = `Remaining balance: ${formatUgx(activeInv.balance, activeInv.currencyCode)} (full or partial payment accepted).`;
+                paySubmitBtn.disabled = false;
+            } else {
+                payAmountInput.value = "";
+                payBalanceHint.textContent = "You have no unpaid invoices at this time.";
+                paySubmitBtn.disabled = true;
+            }
+        }
+
         invBadge.textContent = `${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`;
         if (invoices.length === 0) {
             invoicesContainer.innerHTML = `<div class="empty-state">No fee invoices have been issued to your account yet.</div>`;
@@ -793,6 +885,82 @@ function initStudentPortalController(root, initialTab) {
                 btn.addEventListener("click", () => downloadOwnReceiptPdf(btn.dataset.spReceiptOpen, btn.dataset.spReceiptNo, true, btn));
             });
         }
+    }
+
+    if (payInvSelect) {
+        payInvSelect.addEventListener("change", () => {
+            state.payIdempotencyKey = createStudentIdempotencyKey();
+            const invoices = state.overview?.finance?.invoices || [];
+            const activeInv = invoices.find((i) => i.id === payInvSelect.value);
+            if (activeInv) {
+                const bal = Math.round(Number(activeInv.balance || 0));
+                payAmountInput.value = String(bal);
+                payAmountInput.max = String(bal);
+                payBalanceHint.textContent = `Remaining balance: ${formatUgx(activeInv.balance, activeInv.currencyCode)} (full or partial payment accepted).`;
+            } else {
+                payAmountInput.value = "";
+                payBalanceHint.textContent = "";
+            }
+        });
+    }
+
+    if (payAmountInput) {
+        payAmountInput.addEventListener("input", () => {
+            state.payIdempotencyKey = createStudentIdempotencyKey();
+        });
+    }
+
+    if (payForm) {
+        payForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            payFormMsg.innerHTML = "";
+            const invoiceId = payInvSelect.value;
+            const amount = Number(payAmountInput.value || 0);
+            if (!invoiceId) {
+                payFormMsg.innerHTML = `<div class="sa-alert warning">Please select an unpaid invoice.</div>`;
+                return;
+            }
+            if (!Number.isFinite(amount) || amount < 1) {
+                payFormMsg.innerHTML = `<div class="sa-alert warning">Enter a valid UGX amount (at least 1 UGX).</div>`;
+                return;
+            }
+            paySubmitBtn.disabled = true;
+            paySubmitBtn.textContent = "⏳ Recording Payment...";
+            try {
+                const res = await apiRequest("/portal/student/me/payments", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        invoiceId,
+                        amount,
+                        paymentMethod: payMethodSelect.value,
+                        payerPhone: payPhoneInput.value.trim() || null,
+                        idempotencyKey: state.payIdempotencyKey,
+                        notes: payNotesInput.value.trim() || null
+                    })
+                });
+                const p = res.data;
+                state.payIdempotencyKey = createStudentIdempotencyKey();
+                payNotesInput.value = "";
+                payFormMsg.innerHTML = `
+                    <div class="sa-alert success" style="margin-bottom:10px;">
+                        Payment recorded! Receipt <strong>${escapeHtml(p?.receiptNumber || "")}</strong> (${escapeHtml(formatUgx(p?.amountPaid, p?.currencyCode))}).
+                        ${p?.paymentId ? `<button type="button" class="btn btn-primary btn-sm" id="sp-pay-instant-dl" style="margin-left:8px;">📄 Download Receipt PDF</button>` : ""}
+                    </div>
+                `;
+                const dlNow = payFormMsg.querySelector("#sp-pay-instant-dl");
+                if (dlNow) {
+                    dlNow.addEventListener("click", () => downloadOwnReceiptPdf(p.paymentId, p.receiptNumber, false, dlNow));
+                }
+                showToast(`Fee payment recorded (${p?.receiptNumber || ""})`, "success");
+                await loadOverview();
+            } catch (err) {
+                payFormMsg.innerHTML = `<div class="sa-alert error" style="margin-bottom:10px;">${escapeHtml(err.message)}</div>`;
+                showToast(err.message, "error");
+            } finally {
+                paySubmitBtn.disabled = false;
+                paySubmitBtn.textContent = "💳 Pay Fees Now";
+            }
+        });
     }
 
     async function downloadOwnReceiptPdf(paymentId, receiptNumber, openInNewTab, triggerBtn) {

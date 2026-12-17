@@ -193,6 +193,23 @@ class StarApiClientTest {
                 {"success":true,"data":{"school":{"name":"T & T Junior School"},"totalBilled":750000,"totalPaid":600000,"totalBalance":150000,"currencyCode":"UGX","children":[{"student":{"id":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Nankinga","status":"ACTIVE"},"relationship":"MOTHER","activeClassName":"P.5 A","totalBalance":150000,"invoices":[]}]}}
                 """));
 
+        server.createContext("/api/v1/billing/subscription", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/checkout")) {
+                respond(exchange, 201, """
+                        {"success":true,"data":{"payment":{"id":"subp-1","receiptNumber":"SP-SUB-2026-00001-TEST","amountUgx":450000},"idempotentReplay":false}}
+                        """);
+            } else {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"institutionCode":"KSA","totalPaidUgx":450000,"availablePlans":[],"payments":[]}}
+                        """);
+            }
+        });
+
+        server.createContext("/api/v1/super-admin/payments/subscriptions", exchange -> respond(exchange, 200, """
+                {"success":true,"data":{"totalRevenueUgx":900000,"totalPaymentsCount":2,"payingSchoolsCount":2,"currencyCode":"UGX","payments":[]}}
+                """));
+
         server.createContext("/api/v1/auth/logout", exchange -> respond(exchange, 200, "{\"success\":true}"));
 
         server.start();
@@ -327,6 +344,25 @@ class StarApiClientTest {
         assertEquals(1, overview.path("children").size());
         assertEquals("KSA-2026-0001", overview.path("children").get(0).path("student").path("admissionNumber").asText());
         assertEquals(150000, overview.path("totalBalance").asInt());
+    }
+
+    @Test
+    void supportsStage1BillingAndSuperAdminSubscriptionRevenueEndpoints() throws Exception {
+        client.login("admin@ttjs.ac.ug", "StrongPass#2026");
+
+        JsonNode billing = client.getSchoolBillingOverview();
+        assertEquals("KSA", billing.path("institutionCode").asText());
+        assertEquals(450000, billing.path("totalPaidUgx").asInt());
+
+        JsonNode checkout = client.checkoutSubscription(Map.of(
+                "planCode", "PRO_TERMLY", "billingPeriods", 1,
+                "paymentMethod", "MTN_MOMO", "idempotencyKey", "dsk-sub-1"
+        ));
+        assertEquals("SP-SUB-2026-00001-TEST", checkout.path("payment").path("receiptNumber").asText());
+
+        JsonNode rev = client.getSuperAdminSubscriptionRevenue();
+        assertEquals(900000, rev.path("totalRevenueUgx").asInt());
+        assertEquals(2, rev.path("payingSchoolsCount").asInt());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {

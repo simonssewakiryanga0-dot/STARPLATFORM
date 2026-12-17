@@ -28,6 +28,10 @@ public class StudentPayment {
         PENDING, COMPLETED, FAILED, REVERSED
     }
 
+    public enum PayerRole {
+        PARENT, STUDENT, ADMIN
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -77,6 +81,13 @@ public class StudentPayment {
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payer_role", nullable = false, length = 20)
+    private PayerRole payerRole = PayerRole.PARENT;
+
+    @Column(name = "payer_phone", length = 30)
+    private String payerPhone;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -109,5 +120,9 @@ public class StudentPayment {
     public void setPaymentStatus(PaymentStatus paymentStatus) { this.paymentStatus = paymentStatus; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+    public PayerRole getPayerRole() { return payerRole; }
+    public void setPayerRole(PayerRole payerRole) { this.payerRole = payerRole; }
+    public String getPayerPhone() { return payerPhone; }
+    public void setPayerPhone(String payerPhone) { this.payerPhone = payerPhone; }
     public Instant getCreatedAt() { return createdAt; }
 }

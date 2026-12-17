@@ -789,6 +789,48 @@ export function getStudentPaymentReceiptPdfUrl(paymentId: string): string {
   return `${API_BASE_URL}/portal/student/me/finance/payments/${encodeURIComponent(paymentId)}/receipt/pdf`;
 }
 
+export interface SubmitStudentPaymentRequest {
+  invoiceId: string;
+  amount: number;
+  paymentMethod: ParentPaymentMethod;
+  payerPhone?: string | null;
+  providerReference?: string | null;
+  idempotencyKey: string;
+  notes?: string | null;
+}
+
+export interface StudentPaymentResultDto {
+  paymentId: string;
+  institutionId: string;
+  studentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  receiptNumber: string;
+  amountPaid: number;
+  invoiceBalanceRemaining: number;
+  invoiceStatus: string;
+  currencyCode: string;
+  paymentMethod: string;
+  payerRole: string;
+  payerPhone: string | null;
+  providerReference: string | null;
+  paymentStatus: string;
+  paymentDate: string;
+  createdAt: string;
+  idempotentReplay: boolean;
+}
+
+export async function submitStudentPayment(
+  accessToken: string,
+  payload: SubmitStudentPaymentRequest
+): Promise<StudentPaymentResultDto> {
+  return apiRequest<StudentPaymentResultDto>("/portal/student/me/payments", {
+    method: "POST",
+    token: accessToken,
+    body: payload,
+  });
+}
+
 export function getStudentOwnPhotoUrl(): string {
   return `${API_BASE_URL}/portal/student/me/photo`;
 }

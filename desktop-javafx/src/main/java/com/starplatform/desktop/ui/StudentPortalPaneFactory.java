@@ -2,17 +2,23 @@ package com.starplatform.desktop.ui;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.starplatform.desktop.api.StarApiClient;
+import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -214,10 +220,110 @@ public class StudentPortalPaneFactory {
             HBox payBar = new HBox(10, receiptBtn);
             payBar.setAlignment(Pos.CENTER_RIGHT);
 
+            // Stage 1: Pay Fees Now (UGX) Form directly alongside invoices
+            List<JsonNode> payableInvoices = invoices.stream()
+                    .filter(inv -> !"PAID".equalsIgnoreCase(inv.path("status").asText())
+                            && !"CANCELLED".equalsIgnoreCase(inv.path("status").asText())
+                            && inv.path("balance").asDouble(0) > 0)
+                    .toList();
+            Map<String, JsonNode> invByLabel = new LinkedHashMap<>();
+            for (JsonNode inv : payableInvoices) {
+                String lbl = UiComponents.firstText(inv, "invoiceNumber") + " — "
+                        + UiComponents.firstText(inv, "feeCategory") + " (Bal: "
+                        + UiComponents.formatMoney(inv.path("balance"), curr) + ")";
+                invByLabel.put(lbl, inv);
+            }
+            ComboBox<String> invSelect = new ComboBox<>(FXCollections.observableArrayList(invByLabel.keySet()));
+            invSelect.setMaxWidth(Double.MAX_VALUE);
+            TextField amountField = new TextField();
+            amountField.setPromptText("Amount in UGX");
+            ComboBox<String> methodBox = new ComboBox<>(FXCollections.observableArrayList(
+                    "MOBILE_MONEY", "BANK_TRANSFER", "ONLINE", "CASH"));
+            methodBox.setValue("MOBILE_MONEY");
+            methodBox.setMaxWidth(Double.MAX_VALUE);
+            TextField phoneField = new TextField();
+            phoneField.setPromptText("+256 772 000 000");
+            TextField notesField = new TextField();
+            notesField.setPromptText("Optional notes");
+            Label payFeedback = new Label();
+            payFeedback.setWrapText(true);
+
+            final String[] idempKey = {"dskstu-" + UUID.randomUUID()};
+            if (!invByLabel.isEmpty()) {
+                String firstKey = invByLabel.keySet().iterator().next();
+                invSelect.setValue(firstKey);
+                amountField.setText(String.valueOf(Math.round(invByLabel.get(firstKey).path("balance").asDouble(0))));
+            }
+            invSelect.setOnAction(ev -> {
+                idempKey[0] = "dskstu-" + UUID.randomUUID();
+                JsonNode chosen = invByLabel.get(invSelect.getValue());
+                if (chosen != null) {
+                    amountField.setText(String.valueOf(Math.round(chosen.path("balance").asDouble(0))));
+                }
+            });
+
+            Button payNowBtn = new Button("💳 Pay Fees Now (UGX)");
+            payNowBtn.getStyleClass().add("btn-primary");
+            payNowBtn.setDisable(payableInvoices.isEmpty());
+            payNowBtn.setOnAction(ev -> {
+                JsonNode chosen = invByLabel.get(invSelect.getValue());
+                if (chosen == null) {
+                    payFeedback.getStyleClass().setAll("error-label");
+                    payFeedback.setText("No unpaid invoice selected.");
+                    return;
+                }
+                double amt;
+                try {
+                    amt = Double.parseDouble(amountField.getText().replace(",", "").trim());
+                } catch (NumberFormatException nfe) {
+                    payFeedback.getStyleClass().setAll("error-label");
+                    payFeedback.setText("Enter a valid numeric UGX amount.");
+                    return;
+                }
+                if (amt < 1) {
+                    payFeedback.getStyleClass().setAll("error-label");
+                    payFeedback.setText("Amount must be at least 1 UGX.");
+                    return;
+                }
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("invoiceId", UiComponents.firstText(chosen, "id"));
+                payload.put("amount", amt);
+                payload.put("paymentMethod", methodBox.getValue());
+                if (!phoneField.getText().isBlank()) payload.put("payerPhone", phoneField.getText().trim());
+                if (!notesField.getText().isBlank()) payload.put("notes", notesField.getText().trim());
+                payload.put("idempotencyKey", idempKey[0]);
+
+                payNowBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.submitStudentPayment(payload), res -> {
+                    payNowBtn.setDisable(false);
+                    idempKey[0] = "dskstu-" + UUID.randomUUID();
+                    UiComponents.showInfo("Payment Recorded",
+                            "Fee payment recorded! Receipt: " + UiComponents.firstText(res, "receiptNumber"));
+                    navigate.accept("stu-finance");
+                }, err -> {
+                    payNowBtn.setDisable(false);
+                    payFeedback.getStyleClass().setAll("error-label");
+                    payFeedback.setText(err.getMessage());
+                });
+            });
+
+            VBox invoicesCard = UiComponents.glassCard("🧾 Fee Invoices (" + invoices.size() + ")", invoiceTable);
+            HBox.setHgrow(invoicesCard, Priority.ALWAYS);
+            VBox payNowCard = UiComponents.glassCard("💳 Pay Fees Now (UGX)", new VBox(8,
+                    UiComponents.formField("Unpaid Invoice *", invSelect),
+                    UiComponents.formField("Amount (UGX) *", amountField),
+                    UiComponents.formField("Payment Method *", methodBox),
+                    UiComponents.formField("Payer Phone", phoneField),
+                    UiComponents.formField("Notes", notesField),
+                    payFeedback,
+                    payNowBtn
+            ));
+            payNowCard.setMinWidth(310);
+
             VBox page = new VBox(16,
-                    UiComponents.heroBanner("My Fees & Receipts (" + curr + ")", "Track your tuition invoices, payment history, and download official PDF receipts."),
+                    UiComponents.heroBanner("My Fees & Receipts (" + curr + ")", "Track your tuition invoices, submit UGX fee payments, and download official PDF receipts."),
                     kpis,
-                    UiComponents.glassCard("🧾 Fee Invoices (" + invoices.size() + ")", invoiceTable),
+                    new HBox(14, invoicesCard, payNowCard),
                     UiComponents.glassCard("💳 Payment History (" + payments.size() + ")", new VBox(10, payBar, paymentTable))
             );
             host.getChildren().setAll(page);

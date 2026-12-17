@@ -241,6 +241,7 @@ public class StarDesktopApp extends Application {
                     new NavItem("sa-schools", "🏫   Schools"),
                     new NavItem("sa-add-school", "➕   Add School"),
                     new NavItem("sa-subscriptions", "💎   Subscriptions"),
+                    new NavItem("sa-payments", "💳   Platform Payments"),
                     new NavItem("sa-audit", "🛡️   Audit Logs"),
                     new NavItem("sa-support", "🎧   Help & Support"));
             case "TEACHER" -> List.of(
@@ -262,6 +263,7 @@ public class StarDesktopApp extends Application {
                     new NavItem("sch-classes", "🏛️   Classes"),
                     new NavItem("sch-subjects", "📚   Subjects"),
                     new NavItem("sch-finance", "💰   Finance (UGX)"),
+                    new NavItem("sch-billing", "👑   Subscription & Billing"),
                     new NavItem("sch-library", "📖   Library"),
                     new NavItem("sch-support", "📢   Notices & Support"));
         };
@@ -395,6 +397,7 @@ public class StarDesktopApp extends Application {
                 case "sa-schools" -> superAdminViews.buildSchoolsDirectory();
                 case "sa-add-school" -> superAdminViews.buildAddSchoolForm();
                 case "sa-subscriptions" -> superAdminViews.buildSubscriptionsView();
+                case "sa-payments" -> superAdminViews.buildPlatformPaymentsView();
                 case "sa-audit" -> superAdminViews.buildAuditLogsView();
                 case "sa-support" -> superAdminViews.buildSupportTicketsView();
                 default -> superAdminViews.buildDashboard();
@@ -422,6 +425,7 @@ public class StarDesktopApp extends Application {
                 case "sch-classes" -> schoolAdminViews.buildClassesView();
                 case "sch-subjects" -> schoolAdminViews.buildSubjectsView();
                 case "sch-finance" -> schoolAdminViews.buildFinanceView();
+                case "sch-billing" -> schoolAdminViews.buildBillingView();
                 case "sch-library" -> schoolAdminViews.buildLibraryView();
                 case "sch-support" -> schoolAdminViews.buildSupportView();
                 default -> schoolAdminViews.buildDashboard();
@@ -441,8 +445,8 @@ public class StarDesktopApp extends Application {
             container.getChildren().clear();
             String schoolName = UiComponents.firstText(data.path("school"), "name", "institutionName");
             List<JsonNode> children = UiComponents.extractList(data.path("children"));
-            String currency = UiComponents.firstText(data, "currencyCode");
-            if ("-".equals(currency)) currency = "UGX";
+            String rawCurrency = UiComponents.firstText(data, "currencyCode");
+            final String currency = "-".equals(rawCurrency) ? "UGX" : rawCurrency;
 
             container.getChildren().add(UiComponents.welcomeBanner(
                     "👨‍👩‍👧",

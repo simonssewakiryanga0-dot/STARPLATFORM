@@ -1,12 +1,16 @@
 package com.starplatform.modules.superadmin.controller;
 
 import com.starplatform.common.response.ApiResponse;
+import com.starplatform.modules.subscriptions.dto.SubscriptionBillingDtos.SuperAdminSubscriptionRevenueDto;
+import com.starplatform.modules.subscriptions.service.SubscriptionBillingService;
 import com.starplatform.modules.superadmin.dto.SuperAdminPaymentDtos.PlatformPaymentsSummaryDto;
 import com.starplatform.modules.superadmin.dto.SuperAdminPaymentDtos.ScopedSchoolPaymentsResponseDto;
 import com.starplatform.modules.superadmin.service.SuperAdminPaymentService;
 import com.starplatform.security.StarPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,21 +25,59 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * Phase 6: Multi-School Payment Routing endpoints strictly for SUPER_ADMIN.
- * - Aggregated cross-school totals are available read-only at /summary.
- * - Inspecting individual payments or downloading receipts strictly requires
- *   explicit school selection (institutionId) enforced server-side.
+ * Phase 6 + Stage 1 Revenue Split: Multi-School Payment Routing endpoints strictly for SUPER_ADMIN.
+ * - Tab 1 (My Subscription Revenue): /subscriptions & /subscriptions/{paymentId}/receipt/pdf
+ * - Tab 2 (School Fee Collections Oversight): /summary, /school, /schools/{institutionId}
  */
 @RestController
 @RequestMapping("/api/v1/super-admin/payments")
 @PreAuthorize("hasRole('SUPER_ADMIN')")
-@Tag(name = "Super Admin Multi-School Payments", description = "Platform-wide aggregated fee payments and explicitly school-scoped payment actions")
+@Tag(name = "Super Admin Multi-School Payments", description = "Platform subscription revenue (Schools -> STAR PLATFORM) and school-scoped fee collections oversight")
 public class SuperAdminPaymentController {
 
     private final SuperAdminPaymentService paymentService;
+    private final ObjectProvider<SubscriptionBillingService> subscriptionBillingServiceProvider;
 
-    public SuperAdminPaymentController(SuperAdminPaymentService paymentService) {
+    @Autowired
+    public SuperAdminPaymentController(
+            SuperAdminPaymentService paymentService,
+            ObjectProvider<SubscriptionBillingService> subscriptionBillingServiceProvider
+    ) {
         this.paymentService = paymentService;
+        this.subscriptionBillingServiceProvider = subscriptionBillingServiceProvider;
+    }
+
+    @GetMapping("/subscriptions")
+    @Operation(summary = "View STAR PLATFORM subscription revenue paid by schools (Schools -> STAR PLATFORM)")
+    public ResponseEntity<ApiResponse<SuperAdminSubscriptionRevenueDto>> subscriptionRevenue(
+            @AuthenticationPrincipal StarPrincipal principal
+    ) {
+        SubscriptionBillingService billingService = subscriptionBillingServiceProvider.getIfAvailable();
+        if (billingService == null) {
+            throw new IllegalStateException("SubscriptionBillingService is not configured");
+        }
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Platform subscription revenue retrieved",
+                billingService.getSuperAdminSubscriptionRevenue(principal)
+        ));
+    }
+
+    @GetMapping(value = "/subscriptions/{paymentId}/receipt/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(summary = "Download official STAR PLATFORM Subscription Receipt PDF for any school payment")
+    public ResponseEntity<byte[]> downloadSubscriptionReceiptPdf(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @PathVariable UUID paymentId
+    ) {
+        SubscriptionBillingService billingService = subscriptionBillingServiceProvider.getIfAvailable();
+        if (billingService == null) {
+            throw new IllegalStateException("SubscriptionBillingService is not configured");
+        }
+        SubscriptionBillingService.GeneratedSubscriptionReceipt doc =
+                billingService.generateReceiptPdf(principal, paymentId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + doc.filename() + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(doc.content());
     }
 
     @GetMapping("/summary")

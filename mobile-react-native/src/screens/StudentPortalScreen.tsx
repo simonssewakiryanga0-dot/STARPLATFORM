@@ -8,12 +8,15 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import * as Sharing from "expo-sharing";
 import {
   AuthResponseData,
+  ParentPaymentMethod,
+  StudentInvoiceItemDto,
   StudentPortalOverviewDto,
   downloadAuthenticatedPdf,
   fetchStudentPortalOverview,
@@ -21,6 +24,7 @@ import {
   getStudentOwnPhotoUrl,
   getStudentPaymentReceiptPdfUrl,
   getStudentReportCardPdfUrl,
+  submitStudentPayment,
 } from "../api/starApi";
 
 interface Props {
@@ -60,6 +64,17 @@ function pillColors(status: string): { bg: string; text: string } {
   }
 }
 
+const STUDENT_PAY_METHODS: { key: ParentPaymentMethod; label: string }[] = [
+  { key: "MOBILE_MONEY", label: "Mobile Money" },
+  { key: "BANK_TRANSFER", label: "Bank" },
+  { key: "ONLINE", label: "Online" },
+  { key: "CASH", label: "Cash" },
+];
+
+function createStudentIdempotencyKey(): string {
+  return `mobstu-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function StudentPortalScreen({ session, onLogout }: Props) {
   const [activeTab, setActiveTab] = useState<StudentTab>("RESULTS");
   const [overview, setOverview] = useState<StudentPortalOverviewDto | null>(null);
@@ -68,6 +83,16 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [downloadingPdfKey, setDownloadingPdfKey] = useState<string | null>(null);
+
+  // Stage 1: Student Self-Service Fee Payment state
+  const [payingInvoice, setPayingInvoice] = useState<StudentInvoiceItemDto | null>(null);
+  const [payAmount, setPayAmount] = useState<string>("");
+  const [payMethod, setPayMethod] = useState<ParentPaymentMethod>("MOBILE_MONEY");
+  const [payPhone, setPayPhone] = useState<string>("");
+  const [payNotes, setPayNotes] = useState<string>("");
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(createStudentIdempotencyKey);
+  const [submittingPayment, setSubmittingPayment] = useState<boolean>(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const loadOverview = useCallback(
     async (isRefresh = false) => {
@@ -419,6 +444,10 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
                   (overview?.finance.invoices ?? []).map((inv) => {
                     const statusLabel = inv.overdue ? "OVERDUE" : inv.status;
                     const pill = pillColors(statusLabel);
+                    const canPay =
+                      inv.status !== "PAID" &&
+                      inv.status !== "CANCELLED" &&
+                      Number(inv.balance ?? 0) > 0;
                     return (
                       <View key={inv.id} style={styles.listRow}>
                         <View style={styles.listRowMain}>
@@ -434,16 +463,177 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
                             {inv.dueDate ? ` • Due ${inv.dueDate}` : ""}
                           </Text>
                         </View>
-                        <View style={[styles.badge, { backgroundColor: pill.bg }]}>
-                          <Text style={[styles.badgeText, { color: pill.text }]}>
-                            {statusLabel}
-                          </Text>
+                        <View style={styles.rightStack}>
+                          <View style={[styles.badge, { backgroundColor: pill.bg }]}>
+                            <Text style={[styles.badgeText, { color: pill.text }]}>
+                              {statusLabel}
+                            </Text>
+                          </View>
+                          {canPay && (
+                            <TouchableOpacity
+                              style={styles.payNowChip}
+                              onPress={() => {
+                                setPayingInvoice(inv);
+                                setPayAmount(String(Math.round(Number(inv.balance ?? 0))));
+                                setPayMethod("MOBILE_MONEY");
+                                setPayNotes("");
+                                setPaymentError(null);
+                                setIdempotencyKey(createStudentIdempotencyKey());
+                              }}
+                            >
+                              <Text style={styles.payNowChipText}>Pay Now</Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                       </View>
                     );
                   })
                 )}
               </View>
+
+              {payingInvoice && (
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.cardTitle}>
+                      Pay Fees Now ({payingInvoice.invoiceNumber})
+                    </Text>
+                    <TouchableOpacity onPress={() => setPayingInvoice(null)}>
+                      <Text style={styles.cancelLink}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.rowSubtitle}>
+                    {payingInvoice.feeCategory} • Remaining:{" "}
+                    {formatUgx(payingInvoice.balance, payingInvoice.currencyCode)}
+                  </Text>
+                  {paymentError ? (
+                    <Text style={styles.payErrorText}>{paymentError}</Text>
+                  ) : null}
+
+                  <Text style={styles.fieldLabel}>Amount to Pay (UGX)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    value={payAmount}
+                    onChangeText={(txt) => {
+                      setPayAmount(txt);
+                      setIdempotencyKey(createStudentIdempotencyKey());
+                    }}
+                    placeholder="Enter full or partial amount"
+                  />
+
+                  <Text style={styles.fieldLabel}>Payment Method</Text>
+                  <View style={styles.methodRow}>
+                    {STUDENT_PAY_METHODS.map((m) => {
+                      const active = payMethod === m.key;
+                      return (
+                        <TouchableOpacity
+                          key={m.key}
+                          style={[
+                            styles.methodChip,
+                            active && styles.methodChipActive,
+                          ]}
+                          onPress={() => setPayMethod(m.key)}
+                        >
+                          <Text
+                            style={[
+                              styles.methodChipText,
+                              active && styles.methodChipTextActive,
+                            ]}
+                          >
+                            {m.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.fieldLabel}>Payer Phone (Optional)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="phone-pad"
+                    value={payPhone}
+                    onChangeText={setPayPhone}
+                    placeholder="+256 772 000 000"
+                  />
+
+                  <Text style={styles.fieldLabel}>Notes (Optional)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={payNotes}
+                    onChangeText={setPayNotes}
+                    placeholder="e.g. Partial tuition payment"
+                  />
+
+                  <TouchableOpacity
+                    style={[
+                      styles.paySubmitBtn,
+                      submittingPayment && { opacity: 0.65 },
+                    ]}
+                    disabled={submittingPayment}
+                    onPress={async () => {
+                      setPaymentError(null);
+                      const amt = Number(payAmount.replace(/,/g, "").trim());
+                      if (!Number.isFinite(amt) || amt < 1) {
+                        setPaymentError("Enter a valid UGX amount (at least 1).");
+                        return;
+                      }
+                      if (amt > Number(payingInvoice.balance ?? 0)) {
+                        setPaymentError(
+                          `Amount cannot exceed remaining balance of ${formatUgx(payingInvoice.balance, payingInvoice.currencyCode)}.`
+                        );
+                        return;
+                      }
+                      setSubmittingPayment(true);
+                      try {
+                        const token =
+                          (await getStoredAccessToken()) || session.accessToken;
+                        const result = await submitStudentPayment(token, {
+                          invoiceId: payingInvoice.id,
+                          amount: amt,
+                          paymentMethod: payMethod,
+                          payerPhone: payPhone.trim() || null,
+                          idempotencyKey,
+                          notes: payNotes.trim() || null,
+                        });
+                        setPayingInvoice(null);
+                        setIdempotencyKey(createStudentIdempotencyKey());
+                        await loadOverview(true);
+                        Alert.alert(
+                          "Payment Recorded",
+                          `Receipt ${result.receiptNumber} (${formatUgx(result.amountPaid, result.currencyCode)}) saved.`,
+                          [
+                            { text: "Close", style: "cancel" },
+                            {
+                              text: "Download Receipt PDF",
+                              onPress: () =>
+                                downloadAndSharePdf(
+                                  getStudentPaymentReceiptPdfUrl(result.paymentId),
+                                  `receipt-${result.receiptNumber}.pdf`,
+                                  `Receipt ${result.receiptNumber}`,
+                                  result.paymentId
+                                ),
+                            },
+                          ]
+                        );
+                      } catch (err: unknown) {
+                        setPaymentError(
+                          err instanceof Error
+                            ? err.message
+                            : "Unable to record payment."
+                        );
+                      } finally {
+                        setSubmittingPayment(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.paySubmitBtnText}>
+                      {submittingPayment
+                        ? "Processing Payment..."
+                        : "Pay Fees Now"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>
@@ -828,5 +1018,83 @@ const styles = StyleSheet.create({
     color: "#d32f2f",
     fontWeight: "700",
     textAlign: "center",
+  },
+  payNowChip: {
+    marginTop: 6,
+    backgroundColor: "#1b873f",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  payNowChipText: {
+    color: "#ffffff",
+    fontSize: 11.5,
+    fontWeight: "800",
+  },
+  cancelLink: {
+    color: "#d32f2f",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  payErrorText: {
+    color: "#d32f2f",
+    fontSize: 12.5,
+    fontWeight: "700",
+    marginVertical: 6,
+  },
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0b2447",
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: "#c8d8f0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    backgroundColor: "#f8fbff",
+    color: "#0b2447",
+  },
+  methodRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 2,
+  },
+  methodChip: {
+    borderWidth: 1,
+    borderColor: "#b8cef0",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: "#f3f7ff",
+  },
+  methodChipActive: {
+    backgroundColor: "#0d47a1",
+    borderColor: "#0d47a1",
+  },
+  methodChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0d47a1",
+  },
+  methodChipTextActive: {
+    color: "#ffffff",
+  },
+  paySubmitBtn: {
+    marginTop: 14,
+    backgroundColor: "#1b873f",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  paySubmitBtnText: {
+    color: "#ffffff",
+    fontSize: 14.5,
+    fontWeight: "800",
   },
 });

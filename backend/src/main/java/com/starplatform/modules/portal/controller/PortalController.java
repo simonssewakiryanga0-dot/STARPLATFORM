@@ -7,7 +7,9 @@ import com.starplatform.modules.attendance.dto.AttendanceDtos.AttendanceSummaryD
 import com.starplatform.modules.attendance.dto.AttendanceDtos.SubmitAttendanceBatchRequest;
 import com.starplatform.modules.grading.dto.GradingDtos.AssessmentResultDto;
 import com.starplatform.modules.grading.dto.GradingDtos.EnterMarksRequest;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentResultDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPortalOverviewDto;
+import com.starplatform.modules.portal.dto.PortalDtos.SubmitStudentPaymentRequest;
 import com.starplatform.modules.portal.dto.PortalDtos.TeacherCreateAttendanceSessionRequest;
 import com.starplatform.modules.portal.dto.PortalDtos.TeacherPortalOverviewDto;
 import com.starplatform.modules.portal.service.StudentPortalService;
@@ -150,6 +152,21 @@ public class PortalController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + doc.filename() + "\"")
                 .body(doc.content());
+    }
+
+    @PostMapping("/student/me/payments")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Submit a full or partial UGX fee payment for one of the signed-in student's own invoices (idempotent)")
+    public ResponseEntity<ApiResponse<StudentPaymentResultDto>> submitOwnPayment(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @Valid @RequestBody SubmitStudentPaymentRequest request
+    ) {
+        StudentPaymentResultDto result = studentPortalService.submitOwnPayment(principal, request);
+        HttpStatus status = result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED;
+        String msg = result.idempotentReplay()
+                ? "Duplicate submission prevented — existing payment receipt returned"
+                : "Fee payment recorded successfully";
+        return ResponseEntity.status(status).body(ApiResponse.ok(msg, result));
     }
 
     @GetMapping("/student/me/finance/payments/{paymentId}/receipt/pdf")

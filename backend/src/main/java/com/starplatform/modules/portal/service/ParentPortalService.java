@@ -676,6 +676,7 @@ public class ParentPortalService {
         payment.setPaymentMethod(req.paymentMethod());
         payment.setProviderReference(StringUtils.hasText(req.providerReference()) ? req.providerReference().trim() : null);
         payment.setPaymentStatus(StudentPayment.PaymentStatus.COMPLETED);
+        payment.setPayerRole(StudentPayment.PayerRole.PARENT);
         payment.setIdempotencyKey(normalizedKey);
         payment.setPaymentDate(LocalDate.now());
         payment.setNotes(StringUtils.hasText(req.notes()) ? req.notes().trim() : null);
