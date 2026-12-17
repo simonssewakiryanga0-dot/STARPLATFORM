@@ -28,7 +28,7 @@ export function renderLoginView({ onLoginSuccess }) {
 
                 <div class="role-pills" id="role-pills">
                     <button type="button" class="role-pill active" data-role="STUDENT">Student</button>
-                    <button type="button" class="role-pill disabled-role" data-role="PARENT" title="Scheduled for future release — parents will view only their own children">Parent</button>
+                    <button type="button" class="role-pill" data-role="PARENT">Parent</button>
                     <button type="button" class="role-pill" data-role="TEACHER">Teacher</button>
                     <button type="button" class="role-pill" data-role="SCHOOL_ADMIN">School Admin</button>
                 </div>
@@ -72,6 +72,7 @@ export function renderLoginView({ onLoginSuccess }) {
                         <button type="button" class="btn btn-ghost btn-sm demo-btn" data-demo="SCHOOL_ADMIN">Preview School Admin</button>
                         <button type="button" class="btn btn-ghost btn-sm demo-btn" data-demo="TEACHER">Preview Teacher</button>
                         <button type="button" class="btn btn-ghost btn-sm demo-btn" data-demo="STUDENT">Preview Student</button>
+                        <button type="button" class="btn btn-ghost btn-sm demo-btn" data-demo="PARENT">Preview Parent</button>
                     </div>
                 </div>
             </div>
@@ -86,20 +87,18 @@ export function renderLoginView({ onLoginSuccess }) {
         </div>
     `;
 
-    // Role pills
+    // Role pills (Student, Parent, Teacher, School Admin all live)
     app.querySelectorAll(".role-pill").forEach(btn => {
         btn.addEventListener("click", () => {
-            if (btn.dataset.role === "PARENT") {
-                showModal({
-                    type: "info",
-                    title: "Parent Portal (Upcoming Release)",
-                    message: "Parent accounts are reserved for the next release. When enabled, parents will strictly see only their own children's records."
-                });
-                return;
-            }
             selectedRole = btn.dataset.role;
             app.querySelectorAll(".role-pill").forEach(b => b.classList.remove("active"));
             btn.classList.add("active");
+            const idInput = document.getElementById("login-identifier");
+            if (idInput && !superAdminMode) {
+                idInput.placeholder = selectedRole === "PARENT"
+                    ? "parent@school.ug — Sign in with your linked Parent account"
+                    : "VU-SF-1024 — Your code tells us your school";
+            }
         });
     });
 
@@ -217,7 +216,8 @@ function buildPreviewSession(role) {
     const profiles = {
         SCHOOL_ADMIN: { firstName: "Admin", lastName: "T&T", email: "admin@ttjuniorschool.ac.ug", roles: ["SCHOOL_ADMIN"] },
         TEACHER: { firstName: "Mr. Peter", lastName: "Ssekitto", email: "peter.ssekitto@ttschool.ac.ug", roles: ["TEACHER"] },
-        STUDENT: { firstName: "Nankinga", lastName: "Grace", email: "nankinga.grace@ttschool.ac.ug", roles: ["STUDENT"] }
+        STUDENT: { firstName: "Nankinga", lastName: "Grace", email: "nankinga.grace@ttschool.ac.ug", roles: ["STUDENT"] },
+        PARENT: { firstName: "Simon", lastName: "Parent", email: "parent@ttjuniorschool.ac.ug", roles: ["PARENT"] }
     };
     const p = profiles[role] || profiles.SCHOOL_ADMIN;
     return {

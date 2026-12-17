@@ -34,7 +34,64 @@ import java.util.function.Function;
  */
 public final class UiComponents {
 
+    public static final String OFFICIAL_LOGO_RESOURCE = "/brand/star-platform-logo.jpg";
+    private static final int[] APP_ICON_SIZES = {16, 24, 32, 48, 64, 128, 256};
+
     private UiComponents() {}
+
+    /**
+     * Loads multi-resolution variants of the official STAR PLATFORM logo for Windows Taskbar,
+     * Alt+Tab switcher, and Window Title Bar icons.
+     */
+    public static List<Image> loadAppIcons() {
+        List<Image> icons = new ArrayList<>();
+        var logoUrl = UiComponents.class.getResource(OFFICIAL_LOGO_RESOURCE);
+        if (logoUrl == null) {
+            return icons;
+        }
+        String externalForm = logoUrl.toExternalForm();
+        for (int size : APP_ICON_SIZES) {
+            try {
+                Image img = new Image(externalForm, size, size, true, true);
+                if (!img.isError()) {
+                    icons.add(img);
+                }
+            } catch (Exception ignored) {
+                // Skip individual resolution if unavailable
+            }
+        }
+        return icons;
+    }
+
+    /**
+     * Applies the official STAR PLATFORM logo to any JavaFX Stage so it displays crisply
+     * in the Windows Taskbar, Alt+Tab switcher, and top-left window title bar.
+     */
+    public static void applyAppIcon(javafx.stage.Stage stage) {
+        if (stage == null) {
+            return;
+        }
+        List<Image> icons = loadAppIcons();
+        if (!icons.isEmpty()) {
+            stage.getIcons().setAll(icons);
+        }
+    }
+
+    /**
+     * Applies the official STAR PLATFORM logo to any Alert or Dialog window.
+     */
+    public static void applyAppIcon(Alert alert, javafx.stage.Window owner) {
+        if (alert == null) {
+            return;
+        }
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        if (alert.getDialogPane() != null && alert.getDialogPane().getScene() != null
+                && alert.getDialogPane().getScene().getWindow() instanceof javafx.stage.Stage dialogStage) {
+            applyAppIcon(dialogStage);
+        }
+    }
 
     @FunctionalInterface
     public interface ThrowingSupplier<T> {
@@ -359,6 +416,7 @@ public final class UiComponents {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        applyAppIcon(alert, null);
         alert.showAndWait();
     }
 
@@ -367,6 +425,7 @@ public final class UiComponents {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        applyAppIcon(alert, null);
         alert.showAndWait();
     }
 }

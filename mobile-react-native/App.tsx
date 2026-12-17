@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
   SafeAreaView,
   StatusBar,
   StyleSheet,
@@ -15,6 +17,7 @@ import {
   resolveMobileRole,
 } from "./src/api/starApi";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { ParentPortalScreen } from "./src/screens/ParentPortalScreen";
 import { StudentPortalScreen } from "./src/screens/StudentPortalScreen";
 import { TeacherPortalScreen } from "./src/screens/TeacherPortalScreen";
 
@@ -47,10 +50,30 @@ export default function App() {
     };
   }, []);
 
-  const handleLogout = async () => {
-    const token = session?.accessToken;
-    setSession(null);
-    await mobileLogout(token);
+  useEffect(() => {
+    // When logged out (session === null), prevent Android hardware Back from restoring prior screens
+    if (session) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, [session]);
+
+  const handleLogout = () => {
+    Alert.alert(
+      "Confirm Logout",
+      "Are you sure you want to sign out of STAR PLATFORM?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Logout",
+          style: "destructive",
+          onPress: async () => {
+            const token = session?.accessToken;
+            setSession(null);
+            await mobileLogout(token);
+          },
+        },
+      ]
+    );
   };
 
   if (restoring) {
@@ -89,6 +112,15 @@ export default function App() {
       <>
         <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
         <StudentPortalScreen session={session} onLogout={handleLogout} />
+      </>
+    );
+  }
+
+  if (role === "PARENT") {
+    return (
+      <>
+        <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
+        <ParentPortalScreen session={session} onLogout={handleLogout} />
       </>
     );
   }

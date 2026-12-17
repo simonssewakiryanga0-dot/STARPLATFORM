@@ -90,6 +90,7 @@ public class StarApiClient {
         boolean hasSchoolAdmin = false;
         boolean hasTeacher = false;
         boolean hasAccountant = false;
+        boolean hasParent = false;
         if (rolesNode.isArray()) {
             for (JsonNode r : rolesNode) {
                 String role = r.asText("").trim().toUpperCase(java.util.Locale.ROOT);
@@ -103,12 +104,16 @@ public class StarApiClient {
                     hasTeacher = true;
                 } else if ("ACCOUNTANT".equals(role) || "ROLE_ACCOUNTANT".equals(role)) {
                     hasAccountant = true;
+                } else if ("PARENT".equals(role) || "ROLE_PARENT".equals(role)
+                        || "GUARDIAN".equals(role) || "ROLE_GUARDIAN".equals(role)) {
+                    hasParent = true;
                 }
             }
         }
         if (hasSchoolAdmin) return "SCHOOL_ADMIN";
         if (hasTeacher) return "TEACHER";
         if (hasAccountant) return "ACCOUNTANT";
+        if (hasParent) return "PARENT";
         return "STUDENT";
     }
 
@@ -309,6 +314,65 @@ public class StarApiClient {
 
     public PdfDocument downloadOwnPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
         return getPdf("/portal/student/me/finance/payments/" + paymentId + "/receipt/pdf",
+                "star-receipt-" + paymentId + ".pdf");
+    }
+
+    public JsonNode submitStudentPayment(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/portal/student/me/payments", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    // ─── School Subscription Billing (/api/v1/billing/subscription/*) ─────────
+
+    public JsonNode getSchoolBillingOverview() throws IOException, InterruptedException {
+        return get("/billing/subscription/me", true).path("data");
+    }
+
+    public JsonNode checkoutSubscription(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/billing/subscription/checkout", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public PdfDocument downloadSubscriptionReceiptPdf(String paymentId) throws IOException, InterruptedException {
+        return getPdf("/billing/subscription/payments/" + paymentId + "/receipt/pdf",
+                "star-subscription-receipt-" + paymentId + ".pdf");
+    }
+
+    // ─── Super Admin Payment Oversight & Subscription Revenue ─────────────────
+
+    public JsonNode getSuperAdminSubscriptionRevenue() throws IOException, InterruptedException {
+        return get("/super-admin/payments/subscriptions", true).path("data");
+    }
+
+    public PdfDocument downloadSuperAdminSubscriptionReceiptPdf(String paymentId) throws IOException, InterruptedException {
+        return getPdf("/super-admin/payments/subscriptions/" + paymentId + "/receipt/pdf",
+                "star-subscription-receipt-" + paymentId + ".pdf");
+    }
+
+    public JsonNode getSuperAdminPaymentSummary() throws IOException, InterruptedException {
+        return get("/super-admin/payments/summary", true).path("data");
+    }
+
+    public JsonNode listSuperAdminSchoolPayments(String institutionId) throws IOException, InterruptedException {
+        return get("/super-admin/payments/schools/" + institutionId, true).path("data");
+    }
+
+    public PdfDocument downloadSuperAdminSchoolReceiptPdf(String institutionId, String paymentId) throws IOException, InterruptedException {
+        return getPdf("/super-admin/payments/schools/" + institutionId + "/" + paymentId + "/receipt/pdf",
+                "fee-receipt-" + paymentId + ".pdf");
+    }
+
+    // ─── Parent Self-Service Portal (/api/v1/portal/parent/me) ────────────────
+
+    public JsonNode getParentPortalOverview() throws IOException, InterruptedException {
+        return get("/portal/parent/me", true).path("data");
+    }
+
+    public PdfDocument downloadParentReportCardPdf(String studentId) throws IOException, InterruptedException {
+        return getPdf("/portal/parent/me/children/" + studentId + "/report-card/pdf",
+                "star-report-card-" + studentId + ".pdf");
+    }
+
+    public PdfDocument downloadParentPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
+        return getPdf("/portal/parent/me/finance/payments/" + paymentId + "/receipt/pdf",
                 "star-receipt-" + paymentId + ".pdf");
     }
 

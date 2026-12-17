@@ -1,12 +1,15 @@
 package com.starplatform.modules.portal.controller;
 
 import com.starplatform.common.response.ApiResponse;
+import com.starplatform.infrastructure.storage.LocalFileStorageService;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.AttendanceSessionDto;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.AttendanceSummaryDto;
 import com.starplatform.modules.attendance.dto.AttendanceDtos.SubmitAttendanceBatchRequest;
 import com.starplatform.modules.grading.dto.GradingDtos.AssessmentResultDto;
 import com.starplatform.modules.grading.dto.GradingDtos.EnterMarksRequest;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentResultDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPortalOverviewDto;
+import com.starplatform.modules.portal.dto.PortalDtos.SubmitStudentPaymentRequest;
 import com.starplatform.modules.portal.dto.PortalDtos.TeacherCreateAttendanceSessionRequest;
 import com.starplatform.modules.portal.dto.PortalDtos.TeacherPortalOverviewDto;
 import com.starplatform.modules.portal.service.StudentPortalService;
@@ -15,6 +18,7 @@ import com.starplatform.security.StarPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,13 +47,16 @@ public class PortalController {
 
     private final TeacherPortalService teacherPortalService;
     private final StudentPortalService studentPortalService;
+    private final LocalFileStorageService fileStorageService;
 
     public PortalController(
             TeacherPortalService teacherPortalService,
-            StudentPortalService studentPortalService
+            StudentPortalService studentPortalService,
+            LocalFileStorageService fileStorageService
     ) {
         this.teacherPortalService = teacherPortalService;
         this.studentPortalService = studentPortalService;
+        this.fileStorageService = fileStorageService;
     }
 
     // ==================== TEACHER PORTAL ====================
@@ -147,6 +154,21 @@ public class PortalController {
                 .body(doc.content());
     }
 
+    @PostMapping("/student/me/payments")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Submit a full or partial UGX fee payment for one of the signed-in student's own invoices (idempotent)")
+    public ResponseEntity<ApiResponse<StudentPaymentResultDto>> submitOwnPayment(
+            @AuthenticationPrincipal StarPrincipal principal,
+            @Valid @RequestBody SubmitStudentPaymentRequest request
+    ) {
+        StudentPaymentResultDto result = studentPortalService.submitOwnPayment(principal, request);
+        HttpStatus status = result.idempotentReplay() ? HttpStatus.OK : HttpStatus.CREATED;
+        String msg = result.idempotentReplay()
+                ? "Duplicate submission prevented — existing payment receipt returned"
+                : "Fee payment recorded successfully";
+        return ResponseEntity.status(status).body(ApiResponse.ok(msg, result));
+    }
+
     @GetMapping("/student/me/finance/payments/{paymentId}/receipt/pdf")
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Download the signed-in student's own official PDF Fee Payment Receipt")
@@ -160,5 +182,18 @@ public class PortalController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + doc.filename() + "\"")
                 .body(doc.content());
+    }
+
+    @GetMapping("/student/me/photo")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Download the signed-in student's own profile photo")
+    public ResponseEntity<Resource> getOwnStudentPhoto(
+            @AuthenticationPrincipal StarPrincipal principal
+    ) {
+        String storageKey = studentPortalService.getOwnPhotoStorageKey(principal);
+        Resource resource = fileStorageService.loadAsResource(storageKey);
+        return ResponseEntity.ok()
+                .contentType(fileStorageService.detectMediaType(storageKey))
+                .body(resource);
     }
 }

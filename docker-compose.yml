@@ -1,6 +1,13 @@
 # ==============================================================================
-# STAR PLATFORM — Production / Staging Docker Compose Stack (Phase 10)
-# Runs PostgreSQL 16 + Spring Boot Backend + Nginx Web Frontend
+# STAR PLATFORM — Production / Staging Docker Compose Stack (Option A)
+# Services:
+#   1. postgres : PostgreSQL 16 (Forced RLS dual-role bootstrap + persistent volume)
+#   2. backend  : Spring Boot 3.4 / Java 21 (prod profile + auto Flyway migrations)
+#   3. web      : Nginx 1.27 reverse proxy (frontend-web on /, API proxy on /api/)
+#
+# Quick Start:
+#   1. Copy .env.example to .env and replace all placeholder secrets
+#   2. docker compose up --build -d
 # ==============================================================================
 services:
   postgres:
@@ -9,16 +16,24 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: star_platform_db
-      POSTGRES_USER: ${FLYWAY_USER:-star_migrator}
-      POSTGRES_PASSWORD: ${FLYWAY_PASSWORD:?Set FLYWAY_PASSWORD in .env}
+      # Bootstrap superuser is used ONLY by postgres initdb; Spring Boot NEVER uses it.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      FLYWAY_USER: ${FLYWAY_USER:-star_migrator}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD:?Set FLYWAY_PASSWORD in .env}
+      DB_USERNAME: ${DB_USERNAME:-star_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - star_pgdata:/var/lib/postgresql/data
-      - ./backend/scripts/init-postgres.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/scripts/docker-init-postgres.sh:/docker-entrypoint-initdb.d/01-init-star-roles.sh:ro
+    networks:
+      - star_internal
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${FLYWAY_USER:-star_migrator} -d star_platform_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d star_platform_db"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 6
+      start_period: 10s
 
   backend:
     build:
@@ -30,30 +45,61 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: prod
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SERVER_PORT: ${SERVER_PORT:-8080}
       DB_URL: jdbc:postgresql://postgres:5432/star_platform_db
       DB_USERNAME: ${DB_USERNAME:-star_app}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       FLYWAY_USER: ${FLYWAY_USER:-star_migrator}
       FLYWAY_PASSWORD: ${FLYWAY_PASSWORD:?Set FLYWAY_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ACCESS_EXPIRATION_SECONDS: ${JWT_ACCESS_EXPIRATION_SECONDS:-900}
+      JWT_REFRESH_EXPIRATION_SECONDS: ${JWT_REFRESH_EXPIRATION_SECONDS:-604800}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5500}
       STAR_STORAGE_LOCAL_PATH: /app/storage/uploads
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      STAR_BOOTSTRAP_SUPER_ADMIN_EMAIL: ${STAR_BOOTSTRAP_SUPER_ADMIN_EMAIL:-}
+      STAR_BOOTSTRAP_SUPER_ADMIN_PASSWORD: ${STAR_BOOTSTRAP_SUPER_ADMIN_PASSWORD:-}
+      STAR_BOOTSTRAP_SUPER_ADMIN_FIRST_NAME: ${STAR_BOOTSTRAP_SUPER_ADMIN_FIRST_NAME:-Simon}
+      STAR_BOOTSTRAP_SUPER_ADMIN_LAST_NAME: ${STAR_BOOTSTRAP_SUPER_ADMIN_LAST_NAME:-Ssewakiryanga}
     volumes:
       - star_uploads:/app/storage/uploads
+    networks:
+      - star_internal
     ports:
-      - "8080:8080"
+      # Bound to loopback only on host; external web traffic enters via Nginx /api/.
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
 
   web:
-    image: nginx:alpine
+    image: nginx:1.27-alpine
     container_name: star-platform-web
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     volumes:
       - ./frontend-web:/usr/share/nginx/html:ro
+      - ./frontend-web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - star_internal
     ports:
-      - "5500:80"
+      - "${WEB_PORT:-5500}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/nginx-health | grep -q OK"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+networks:
+  star_internal:
+    driver: bridge
 
 volumes:
   star_pgdata:

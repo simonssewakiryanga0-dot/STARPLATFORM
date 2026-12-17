@@ -1,7 +1,11 @@
 package com.starplatform.modules.portal.service;
 
+import com.starplatform.common.exception.BusinessValidationException;
+import com.starplatform.common.exception.ConflictException;
 import com.starplatform.common.exception.ForbiddenException;
 import com.starplatform.common.exception.ResourceNotFoundException;
+import com.starplatform.modules.audit.entity.AuditLog;
+import com.starplatform.modules.audit.service.AuditService;
 import com.starplatform.modules.academic.dto.AcademicDtos.AcademicPeriodDto;
 import com.starplatform.modules.academic.entity.AcademicPeriod;
 import com.starplatform.modules.academic.entity.AcademicUnit;
@@ -36,8 +40,10 @@ import com.starplatform.modules.portal.dto.PortalDtos.StudentInvoiceItemDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentLibraryBorrowingItemDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentLibraryOverviewDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.StudentPaymentResultDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentPortalOverviewDto;
 import com.starplatform.modules.portal.dto.PortalDtos.StudentResultItemDto;
+import com.starplatform.modules.portal.dto.PortalDtos.SubmitStudentPaymentRequest;
 import com.starplatform.modules.reports.service.ReportCardService;
 import com.starplatform.modules.students.dto.StudentDtos.StudentDto;
 import com.starplatform.modules.students.entity.Enrollment;
@@ -46,8 +52,10 @@ import com.starplatform.modules.students.repository.EnrollmentRepository;
 import com.starplatform.modules.students.repository.StudentRepository;
 import com.starplatform.security.StarPrincipal;
 import com.starplatform.security.TenantGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -86,6 +94,7 @@ public class StudentPortalService {
     private final LibraryResourceRepository resourceRepository;
     private final ReportCardService reportCardService;
     private final FinanceService financeService;
+    private final AuditService auditService;
 
     public StudentPortalService(
             StudentRepository studentRepository,
@@ -104,6 +113,31 @@ public class StudentPortalService {
             ReportCardService reportCardService,
             FinanceService financeService
     ) {
+        this(studentRepository, enrollmentRepository, yearRepository, periodRepository, unitRepository,
+                subjectRepository, calculatedResultRepository, attendanceRecordRepository, attendanceSessionRepository,
+                invoiceRepository, paymentRepository, borrowingRepository, resourceRepository,
+                reportCardService, financeService, null);
+    }
+
+    @Autowired
+    public StudentPortalService(
+            StudentRepository studentRepository,
+            EnrollmentRepository enrollmentRepository,
+            AcademicYearRepository yearRepository,
+            AcademicPeriodRepository periodRepository,
+            AcademicUnitRepository unitRepository,
+            SubjectRepository subjectRepository,
+            CalculatedResultRepository calculatedResultRepository,
+            AttendanceRecordRepository attendanceRecordRepository,
+            AttendanceSessionRepository attendanceSessionRepository,
+            StudentInvoiceRepository invoiceRepository,
+            StudentPaymentRepository paymentRepository,
+            BookBorrowingRepository borrowingRepository,
+            LibraryResourceRepository resourceRepository,
+            ReportCardService reportCardService,
+            FinanceService financeService,
+            AuditService auditService
+    ) {
         this.studentRepository = studentRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.yearRepository = yearRepository;
@@ -119,6 +153,7 @@ public class StudentPortalService {
         this.resourceRepository = resourceRepository;
         this.reportCardService = reportCardService;
         this.financeService = financeService;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -414,6 +449,132 @@ public class StudentPortalService {
         return new GeneratedDocument(pdf, "report-card-" + safeCode + ".pdf");
     }
 
+    @Transactional
+    public StudentPaymentResultDto submitOwnPayment(StarPrincipal principal, SubmitStudentPaymentRequest req) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        Student student = resolveStudent(institutionId, principal.userId());
+
+        String normalizedKey = req.idempotencyKey() != null ? req.idempotencyKey().trim() : "";
+        if (normalizedKey.isEmpty()) {
+            throw new BusinessValidationException("IDEMPOTENCY_KEY_REQUIRED", "An idempotency key is required to prevent duplicate payments");
+        }
+
+        // 1. Idempotency replay check
+        var existingOpt = paymentRepository.findByInstitutionIdAndIdempotencyKey(institutionId, normalizedKey);
+        if (existingOpt.isPresent()) {
+            StudentPayment existing = existingOpt.get();
+            if (!student.getId().equals(existing.getStudentId()) || !req.invoiceId().equals(existing.getInvoiceId())) {
+                throw new ConflictException(
+                        "IDEMPOTENCY_KEY_CONFLICT",
+                        "This idempotency key was already used for a different payment request"
+                );
+            }
+            StudentInvoice existingInvoice = invoiceRepository.findByIdAndInstitutionId(existing.getInvoiceId(), institutionId)
+                    .orElseThrow(() -> new ResourceNotFoundException("INVOICE_NOT_FOUND", "Invoice not found"));
+            return toPaymentResult(existing, existingInvoice, true);
+        }
+
+        // 2. Verify invoice belongs strictly to the signed-in student inside their school
+        StudentInvoice invoice = invoiceRepository.findByIdAndInstitutionId(req.invoiceId(), institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("INVOICE_NOT_FOUND", "Student invoice not found"));
+        if (!student.getId().equals(invoice.getStudentId())) {
+            throw new ForbiddenException("You can only pay fee invoices belonging to your own student account.");
+        }
+        if (invoice.getStatus() == StudentInvoice.Status.PAID || invoice.getStatus() == StudentInvoice.Status.CANCELLED) {
+            throw new BusinessValidationException("INVOICE_CLOSED", "Invoice is already " + invoice.getStatus().name());
+        }
+        if (req.amount() == null || req.amount().compareTo(BigDecimal.ONE) < 0) {
+            throw new BusinessValidationException("INVALID_PAYMENT_AMOUNT", "Payment amount must be at least UGX 1");
+        }
+        if (req.amount().compareTo(invoice.getBalance()) > 0) {
+            throw new BusinessValidationException(
+                    "PAYMENT_EXCEEDS_BALANCE",
+                    "Payment amount exceeds remaining invoice balance of UGX " + invoice.getBalance().toPlainString()
+            );
+        }
+
+        // 3. Record payment attributed to STUDENT + update invoice balance
+        long seq = paymentRepository.countByInstitutionId(institutionId) + 1;
+        String suffix = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        String receiptNo = String.format("FP-%d-%05d-%s", java.time.Year.now().getValue(), seq, suffix);
+
+        StudentPayment payment = new StudentPayment();
+        payment.setInstitutionId(institutionId);
+        payment.setInvoiceId(invoice.getId());
+        payment.setStudentId(student.getId());
+        payment.setRecordedBy(principal.userId());
+        payment.setPayerRole(StudentPayment.PayerRole.STUDENT);
+        payment.setPayerPhone(StringUtils.hasText(req.payerPhone()) ? req.payerPhone().trim() : null);
+        payment.setReceiptNumber(receiptNo);
+        payment.setAmountPaid(req.amount());
+        payment.setCurrencyCode(StringUtils.hasText(invoice.getCurrencyCode()) ? invoice.getCurrencyCode().trim() : "UGX");
+        payment.setPaymentMethod(req.paymentMethod());
+        payment.setProviderReference(StringUtils.hasText(req.providerReference())
+                ? req.providerReference().trim()
+                : "STU-" + req.paymentMethod().name() + "-" + suffix);
+        payment.setPaymentStatus(StudentPayment.PaymentStatus.COMPLETED);
+        payment.setIdempotencyKey(normalizedKey);
+        payment.setPaymentDate(LocalDate.now());
+        payment.setNotes(StringUtils.hasText(req.notes()) ? req.notes().trim() : "Student Portal self-service payment");
+
+        StudentPayment savedPayment = paymentRepository.save(payment);
+
+        BigDecimal newPaid = invoice.getAmountPaid().add(req.amount());
+        invoice.setAmountPaid(newPaid);
+        invoice.setStatus(newPaid.compareTo(invoice.getTotalAmount()) >= 0
+                ? StudentInvoice.Status.PAID
+                : StudentInvoice.Status.PARTIAL);
+        StudentInvoice savedInvoice = invoiceRepository.save(invoice);
+
+        if (auditService != null) {
+            auditService.record(
+                    institutionId,
+                    principal.userId(),
+                    "STUDENT_PAYMENT_RECORDED",
+                    "StudentPayment",
+                    savedPayment.getId(),
+                    AuditLog.AuditLevel.SUCCESS,
+                    "Student self-service fee payment recorded (" + receiptNo + ")",
+                    null,
+                    Map.of(
+                            "invoiceNumber", savedInvoice.getInvoiceNumber(),
+                            "receiptNumber", receiptNo,
+                            "amountPaid", req.amount().toPlainString(),
+                            "payerRole", "STUDENT"
+                    )
+            );
+        }
+
+        return toPaymentResult(savedPayment, savedInvoice, false);
+    }
+
+    private StudentPaymentResultDto toPaymentResult(
+            StudentPayment payment,
+            StudentInvoice invoice,
+            boolean idempotentReplay
+    ) {
+        return new StudentPaymentResultDto(
+                payment.getId(),
+                payment.getInstitutionId(),
+                payment.getStudentId(),
+                payment.getInvoiceId(),
+                invoice.getInvoiceNumber(),
+                payment.getReceiptNumber(),
+                payment.getAmountPaid(),
+                invoice.getBalance(),
+                invoice.getStatus().name(),
+                StringUtils.hasText(payment.getCurrencyCode()) ? payment.getCurrencyCode().trim() : "UGX",
+                payment.getPaymentMethod().name(),
+                payment.getPayerRole() != null ? payment.getPayerRole().name() : StudentPayment.PayerRole.STUDENT.name(),
+                payment.getPayerPhone(),
+                payment.getProviderReference(),
+                payment.getPaymentStatus() != null ? payment.getPaymentStatus().name() : StudentPayment.PaymentStatus.COMPLETED.name(),
+                payment.getPaymentDate(),
+                payment.getCreatedAt(),
+                idempotentReplay
+        );
+    }
+
     @Transactional(readOnly = true)
     public GeneratedDocument generateOwnPaymentReceiptPdf(StarPrincipal principal, UUID paymentId) {
         UUID institutionId = TenantGuard.requireInstitutionId(principal);
@@ -431,6 +592,16 @@ public class StudentPortalService {
                 ? payment.getReceiptNumber().replaceAll("[^A-Za-z0-9_-]", "_")
                 : paymentId.toString();
         return new GeneratedDocument(pdf, "fee-receipt-" + safeReceipt + ".pdf");
+    }
+
+    @Transactional(readOnly = true)
+    public String getOwnPhotoStorageKey(StarPrincipal principal) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        Student student = resolveStudent(institutionId, principal.userId());
+        if (student.getProfileImageKey() == null || student.getProfileImageKey().isBlank()) {
+            throw new ResourceNotFoundException("STUDENT_PHOTO_NOT_FOUND", "Student photo has not been uploaded");
+        }
+        return student.getProfileImageKey();
     }
 
     private Student resolveStudent(UUID institutionId, UUID userId) {

@@ -24,6 +24,14 @@ public class StudentPayment {
         CASH, MOBILE_MONEY, BANK_TRANSFER, ONLINE
     }
 
+    public enum PaymentStatus {
+        PENDING, COMPLETED, FAILED, REVERSED
+    }
+
+    public enum PayerRole {
+        PARENT, STUDENT, ADMIN
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -60,6 +68,26 @@ public class StudentPayment {
     @Column(name = "recorded_by")
     private UUID recordedBy;
 
+    @Column(name = "parent_user_id")
+    private UUID parentUserId;
+
+    @Column(name = "provider_reference", length = 120)
+    private String providerReference;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 30)
+    private PaymentStatus paymentStatus = PaymentStatus.COMPLETED;
+
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payer_role", nullable = false, length = 20)
+    private PayerRole payerRole = PayerRole.PARENT;
+
+    @Column(name = "payer_phone", length = 30)
+    private String payerPhone;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,5 +112,17 @@ public class StudentPayment {
     public void setNotes(String notes) { this.notes = notes; }
     public UUID getRecordedBy() { return recordedBy; }
     public void setRecordedBy(UUID recordedBy) { this.recordedBy = recordedBy; }
+    public UUID getParentUserId() { return parentUserId; }
+    public void setParentUserId(UUID parentUserId) { this.parentUserId = parentUserId; }
+    public String getProviderReference() { return providerReference; }
+    public void setProviderReference(String providerReference) { this.providerReference = providerReference; }
+    public PaymentStatus getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(PaymentStatus paymentStatus) { this.paymentStatus = paymentStatus; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+    public PayerRole getPayerRole() { return payerRole; }
+    public void setPayerRole(PayerRole payerRole) { this.payerRole = payerRole; }
+    public String getPayerPhone() { return payerPhone; }
+    public void setPayerPhone(String payerPhone) { this.payerPhone = payerPhone; }
     public Instant getCreatedAt() { return createdAt; }
 }

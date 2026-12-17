@@ -56,20 +56,21 @@ public class SchoolDashboardController {
     }
 
     @PatchMapping("/institutions/current/branding")
-    @PreAuthorize("hasAuthority('institution.settings.edit')")
-    @Operation(summary = "Update own school motto, description, and contact info")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
+    @Operation(summary = "Update own school profile, contact details, and branding colors")
     public ResponseEntity<ApiResponse<InstitutionSummaryDto>> updateBranding(
             @AuthenticationPrincipal StarPrincipal principal,
             @Valid @RequestBody UpdateSchoolBrandingRequest request
     ) {
         UUID institutionId = TenantGuard.requireInstitutionId(principal);
         return ResponseEntity.ok(ApiResponse.ok(
-                "School branding updated",
+                "School identity and branding updated",
                 schoolAdminService.updateSchoolBranding(institutionId, request, principal.userId())
         ));
     }
 
     @GetMapping("/institutions/current/settings")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN')")
     @Operation(summary = "Get own school settings")
     public ResponseEntity<ApiResponse<Map<String, Map<String, Object>>>> getSettings(
             @AuthenticationPrincipal StarPrincipal principal
@@ -79,7 +80,7 @@ public class SchoolDashboardController {
     }
 
     @PatchMapping("/institutions/current/settings")
-    @PreAuthorize("hasAuthority('institution.settings.edit')")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
     @Operation(summary = "Update an own-school setting key")
     public ResponseEntity<ApiResponse<Map<String, Map<String, Object>>>> upsertSetting(
             @AuthenticationPrincipal StarPrincipal principal,
@@ -93,7 +94,7 @@ public class SchoolDashboardController {
     }
 
     @PostMapping(value = "/institutions/current/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('institution.settings.edit')")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
     @Operation(summary = "Upload or replace own school logo (PNG, JPEG, WebP up to 5 MB)")
     public ResponseEntity<ApiResponse<InstitutionSummaryDto>> uploadOwnLogo(
             @AuthenticationPrincipal StarPrincipal principal,
@@ -106,8 +107,21 @@ public class SchoolDashboardController {
         ));
     }
 
+    @DeleteMapping("/institutions/current/logo")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
+    @Operation(summary = "Remove own school logo")
+    public ResponseEntity<ApiResponse<InstitutionSummaryDto>> deleteOwnLogo(
+            @AuthenticationPrincipal StarPrincipal principal
+    ) {
+        UUID institutionId = TenantGuard.requireInstitutionId(principal);
+        return ResponseEntity.ok(ApiResponse.ok(
+                "School logo removed successfully",
+                schoolAdminService.deleteOwnLogo(institutionId, principal.userId())
+        ));
+    }
+
     @PostMapping(value = "/institutions/current/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('institution.settings.edit')")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
     @Operation(summary = "Upload own school gallery photo (PNG, JPEG, WebP up to 5 MB; max 5 photos)")
     public ResponseEntity<ApiResponse<InstitutionPhotoDto>> uploadOwnPhoto(
             @AuthenticationPrincipal StarPrincipal principal,
@@ -123,7 +137,7 @@ public class SchoolDashboardController {
     }
 
     @DeleteMapping("/institutions/current/photos/{photoId}")
-    @PreAuthorize("hasAuthority('institution.settings.edit')")
+    @PreAuthorize("hasRole('SCHOOL_ADMIN') and hasAuthority('institution.settings.edit')")
     @Operation(summary = "Delete an own school gallery photograph")
     public ResponseEntity<ApiResponse<Void>> deleteOwnPhoto(
             @AuthenticationPrincipal StarPrincipal principal,

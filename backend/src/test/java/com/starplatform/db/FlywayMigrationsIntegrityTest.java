@@ -27,7 +27,11 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V12__create_finance_tables.sql",
                 "db/migration/V13__create_library_tables.sql",
                 "db/migration/V14__create_notifications_and_support_tables.sql",
-                "db/migration/V15__create_sync_tables.sql"
+                "db/migration/V15__create_sync_tables.sql",
+                "db/migration/V16__add_school_identity_and_branding_columns.sql",
+                "db/migration/V17__create_parent_role_and_student_links.sql",
+                "db/migration/V18__add_parent_payment_tracking_and_idempotency.sql",
+                "db/migration/V19__subscription_billing_and_student_payments.sql"
         );
 
         for (String path : expectedMigrations) {
@@ -55,5 +59,21 @@ class FlywayMigrationsIntegrityTest {
         String v4 = new ClassPathResource("db/migration/V4__enable_phase2_row_level_security.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(v4).contains("ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY", "app_current_institution_id");
+
+        String v16 = new ClassPathResource("db/migration/V16__add_school_identity_and_branding_columns.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v16).contains("short_name", "primary_color", "secondary_color", "login_accent_color");
+
+        String v17 = new ClassPathResource("db/migration/V17__create_parent_role_and_student_links.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v17).contains("PARENT", "parent_student_links", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY");
+
+        String v18 = new ClassPathResource("db/migration/V18__add_parent_payment_tracking_and_idempotency.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v18).contains("parent_user_id", "provider_reference", "payment_status", "idempotency_key", "uq_student_payments_inst_idempotency");
+
+        String v19 = new ClassPathResource("db/migration/V19__subscription_billing_and_student_payments.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v19).contains("subscription_payments", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY", "payer_role", "payer_phone");
     }
 }

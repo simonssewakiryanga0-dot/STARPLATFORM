@@ -20,8 +20,10 @@ import com.starplatform.modules.teachers.entity.Teacher;
 import com.starplatform.modules.teachers.entity.TeachingAssignment;
 import com.starplatform.modules.teachers.repository.TeacherRepository;
 import com.starplatform.modules.teachers.repository.TeachingAssignmentRepository;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -151,15 +153,52 @@ public class TeacherService {
         return TeacherDto.from(saved);
     }
 
+    public static final long MAX_TEACHER_PHOTO_BYTES = 2L * 1024L * 1024L; // 2 MB
+
+    public record PhotoResource(Resource resource, MediaType mediaType) {
+    }
+
     @Transactional
     public TeacherDto uploadPhoto(UUID institutionId, UUID teacherId, MultipartFile file) {
         Teacher teacher = findTeacherOrThrow(institutionId, teacherId);
         String oldKey = teacher.getProfileImageKey();
-        String newKey = fileStorageService.storeImage("institutions/" + institutionId + "/teachers", file);
+        String newKey = fileStorageService.storeImage(
+                "institutions/" + institutionId + "/teachers/" + teacherId,
+                file,
+                MAX_TEACHER_PHOTO_BYTES
+        );
         teacher.setProfileImageKey(newKey);
         Teacher saved = teacherRepository.save(teacher);
         fileStorageService.deleteIfExists(oldKey);
         return TeacherDto.from(saved);
+    }
+
+    @Transactional
+    public TeacherDto deletePhoto(UUID institutionId, UUID teacherId, UUID actorUserId) {
+        Teacher teacher = findTeacherOrThrow(institutionId, teacherId);
+        String oldKey = teacher.getProfileImageKey();
+        if (!StringUtils.hasText(oldKey)) {
+            throw new ResourceNotFoundException("TEACHER_PHOTO_NOT_FOUND", "Teacher has no uploaded photo");
+        }
+        teacher.setProfileImageKey(null);
+        Teacher saved = teacherRepository.save(teacher);
+        fileStorageService.deleteIfExists(oldKey);
+        auditService.record(institutionId, actorUserId, "TEACHER_PHOTO_REMOVED", "Teacher",
+                saved.getId(), AuditLog.AuditLevel.INFO, "Removed photo for teacher " + saved.getStaffNumber(), null, null);
+        return TeacherDto.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public PhotoResource loadPhotoResource(UUID institutionId, UUID teacherId) {
+        Teacher teacher = findTeacherOrThrow(institutionId, teacherId);
+        if (!StringUtils.hasText(teacher.getProfileImageKey())) {
+            throw new ResourceNotFoundException("TEACHER_PHOTO_NOT_FOUND", "Teacher photo has not been uploaded");
+        }
+        String key = teacher.getProfileImageKey();
+        return new PhotoResource(
+                fileStorageService.loadAsResource(key),
+                fileStorageService.detectMediaType(key)
+        );
     }
 
     @Transactional

@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "STAR Platform",
+    "slug": "star-platform",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/star-platform-logo.jpg",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/star-platform-logo.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#041d4d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ug.starplatform.mobile"
+    },
+    "android": {
+      "package": "ug.starplatform.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/star-platform-logo.jpg",
+        "backgroundColor": "#041d4d"
+      }
+    },
+    "web": {
+      "favicon": "./assets/star-platform-logo.jpg"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-secure-store"
+    ]
+  }
+}
+

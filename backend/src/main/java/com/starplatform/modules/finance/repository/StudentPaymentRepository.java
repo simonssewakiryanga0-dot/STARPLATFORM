@@ -11,5 +11,6 @@ public interface StudentPaymentRepository extends JpaRepository<StudentPayment, 
     List<StudentPayment> findAllByInstitutionIdOrderByPaymentDateDescCreatedAtDesc(UUID institutionId);
     List<StudentPayment> findAllByInstitutionIdAndStudentIdOrderByPaymentDateDescCreatedAtDesc(UUID institutionId, UUID studentId);
     Optional<StudentPayment> findByIdAndInstitutionId(UUID id, UUID institutionId);
+    Optional<StudentPayment> findByInstitutionIdAndIdempotencyKey(UUID institutionId, String idempotencyKey);
     long countByInstitutionId(UUID institutionId);
 }

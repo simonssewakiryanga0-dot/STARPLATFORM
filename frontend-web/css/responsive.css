@@ -12,11 +12,13 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .grid-3 {
+    .grid-3,
+    .pp-grid-3 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .grid-2-1 {
+    .grid-2-1,
+    .pp-grid-sidebar {
         grid-template-columns: 1fr;
     }
 }
@@ -46,6 +48,20 @@
 
     .topbar {
         padding: var(--space-3) var(--space-4);
+        min-height: 76px;
+    }
+
+    .topbar-school-mode {
+        min-height: 82px;
+    }
+
+    .school-crest-badge {
+        width: 50px;
+        height: 50px;
+    }
+
+    .topbar-brand-title {
+        font-size: 1.12rem;
     }
 
     .page-content {
@@ -57,6 +73,10 @@
 
     .grid-2,
     .grid-3,
+    .pp-grid-3,
+    .pp-grid-2,
+    .pp-children-cards-grid,
+    .pp-report-meta-grid,
     .form-grid,
     .attendance-filter-grid,
     .marks-selector-grid,
@@ -131,9 +151,49 @@
     .topbar-right .hide-on-mobile {
         display: none;
     }
+
+    .topbar-campus-bg {
+        opacity: 0.12;
+        left: 20%;
+    }
+
+    .topbar-motto {
+        font-size: 0.74rem;
+    }
 }
 
 @media (max-width: 480px) {
+    .topbar {
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    .topbar-left {
+        width: 100%;
+    }
+
+    .topbar-right {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .topbar-right .btn {
+        width: auto;
+    }
+
+    .school-crest-badge {
+        width: 44px;
+        height: 44px;
+    }
+
+    .topbar-brand-title {
+        font-size: 1rem;
+    }
+
+    .topbar-motto {
+        display: none;
+    }
+
     .kpi-grid {
         grid-template-columns: 1fr;
     }
@@ -167,5 +227,14 @@
         right: var(--space-3);
         bottom: var(--space-3);
         max-width: none;
+    }
+
+    .settings-color-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-brand-preview-banner {
+        flex-direction: column;
+        align-items: flex-start;
     }
 }

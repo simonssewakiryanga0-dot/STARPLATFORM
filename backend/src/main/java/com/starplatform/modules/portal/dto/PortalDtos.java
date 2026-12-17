@@ -4,12 +4,16 @@ import com.starplatform.modules.academic.dto.AcademicDtos.AcademicPeriodDto;
 import com.starplatform.modules.academic.dto.AcademicDtos.AcademicYearDto;
 import com.starplatform.modules.attendance.entity.AttendanceSession;
 import com.starplatform.modules.examinations.dto.ExaminationDtos.ExaminationDto;
+import com.starplatform.modules.finance.entity.StudentPayment;
 import com.starplatform.modules.grading.dto.GradingDtos.AssessmentComponentDto;
 import com.starplatform.modules.grading.dto.GradingDtos.AssessmentResultDto;
 import com.starplatform.modules.library.dto.LibraryDtos.ResourceDto;
 import com.starplatform.modules.students.dto.StudentDtos.StudentDto;
 import com.starplatform.modules.teachers.dto.TeacherDtos.TeacherDto;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -267,6 +271,39 @@ public final class PortalDtos {
             StudentAttendanceOverviewDto attendance,
             StudentFinanceOverviewDto finance,
             StudentLibraryOverviewDto library
+    ) {
+    }
+
+    public record SubmitStudentPaymentRequest(
+            @NotNull(message = "Invoice is required") UUID invoiceId,
+            @NotNull(message = "Payment amount is required") @DecimalMin(value = "1.00", message = "Payment amount must be at least 1 UGX") BigDecimal amount,
+            @NotNull(message = "Payment method is required") StudentPayment.PaymentMethod paymentMethod,
+            @Size(max = 30) String payerPhone,
+            @Size(max = 120) String providerReference,
+            @NotBlank(message = "Idempotency key is required") @Size(max = 128) String idempotencyKey,
+            @Size(max = 500) String notes
+    ) {
+    }
+
+    public record StudentPaymentResultDto(
+            UUID paymentId,
+            UUID institutionId,
+            UUID studentId,
+            UUID invoiceId,
+            String invoiceNumber,
+            String receiptNumber,
+            BigDecimal amountPaid,
+            BigDecimal invoiceBalanceRemaining,
+            String invoiceStatus,
+            String currencyCode,
+            String paymentMethod,
+            String payerRole,
+            String payerPhone,
+            String providerReference,
+            String paymentStatus,
+            LocalDate paymentDate,
+            Instant createdAt,
+            boolean idempotentReplay
     ) {
     }
 }

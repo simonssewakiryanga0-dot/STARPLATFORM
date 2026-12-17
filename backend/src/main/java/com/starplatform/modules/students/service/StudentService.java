@@ -19,8 +19,10 @@ import com.starplatform.modules.students.entity.Enrollment;
 import com.starplatform.modules.students.entity.Student;
 import com.starplatform.modules.students.repository.EnrollmentRepository;
 import com.starplatform.modules.students.repository.StudentRepository;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -37,6 +39,8 @@ import java.util.UUID;
  */
 @Service
 public class StudentService {
+
+    public static final long MAX_STUDENT_PHOTO_BYTES = 2L * 1024L * 1024L; // 2 MB strict student photo limit
 
     private final StudentRepository studentRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -159,11 +163,56 @@ public class StudentService {
     public StudentDto uploadPhoto(UUID institutionId, UUID studentId, MultipartFile file, UUID actorUserId) {
         Student student = findStudentOrThrow(institutionId, studentId);
         String oldKey = student.getProfileImageKey();
-        String newKey = fileStorageService.storeImage("institutions/" + institutionId + "/students", file);
+        String newKey = fileStorageService.storeImage(
+                "institutions/" + institutionId + "/students/" + studentId,
+                file,
+                MAX_STUDENT_PHOTO_BYTES
+        );
         student.setProfileImageKey(newKey);
         Student saved = studentRepository.save(student);
         fileStorageService.deleteIfExists(oldKey);
+        auditService.record(institutionId, actorUserId, "STUDENT_PHOTO_UPDATED", "Student",
+                saved.getId(), AuditLog.AuditLevel.INFO,
+                "Updated profile photo for student " + saved.getAdmissionNumber(), null,
+                Map.of("profileImageKey", newKey));
         return StudentDto.from(saved);
+    }
+
+    @Transactional
+    public StudentDto deletePhoto(UUID institutionId, UUID studentId, UUID actorUserId) {
+        Student student = findStudentOrThrow(institutionId, studentId);
+        String oldKey = student.getProfileImageKey();
+        if (!StringUtils.hasText(oldKey)) {
+            throw new ResourceNotFoundException("STUDENT_PHOTO_NOT_FOUND", "Student photo has not been uploaded");
+        }
+        student.setProfileImageKey(null);
+        Student saved = studentRepository.save(student);
+        fileStorageService.deleteIfExists(oldKey);
+        auditService.record(institutionId, actorUserId, "STUDENT_PHOTO_REMOVED", "Student",
+                saved.getId(), AuditLog.AuditLevel.WARNING,
+                "Removed profile photo for student " + saved.getAdmissionNumber(), null, null);
+        return StudentDto.from(saved);
+    }
+
+    public record PhotoResource(Resource resource, MediaType mediaType) {
+    }
+
+    @Transactional(readOnly = true)
+    public PhotoResource loadPhotoResource(UUID institutionId, UUID studentId) {
+        String storageKey = getPhotoStorageKey(institutionId, studentId);
+        return new PhotoResource(
+                fileStorageService.loadAsResource(storageKey),
+                fileStorageService.detectMediaType(storageKey)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public String getPhotoStorageKey(UUID institutionId, UUID studentId) {
+        Student student = findStudentOrThrow(institutionId, studentId);
+        if (!StringUtils.hasText(student.getProfileImageKey())) {
+            throw new ResourceNotFoundException("STUDENT_PHOTO_NOT_FOUND", "Student photo has not been uploaded");
+        }
+        return student.getProfileImageKey();
     }
 
     @Transactional

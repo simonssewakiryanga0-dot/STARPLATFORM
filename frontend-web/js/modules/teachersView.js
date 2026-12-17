@@ -3,6 +3,13 @@ import { authStore } from "../core/authStore.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { mountPortalAccountPanel } from "../components/portalAccountPanel.js";
+import {
+    MAX_AVATAR_BYTES,
+    fetchAuthorizedBlobUrl,
+    formatFileSize,
+    getInitials,
+    validatePhotoFile
+} from "../core/mediaHelper.js";
 
 /**
  * Exact backend Teacher.EmploymentStatus enum values (Teacher.java).
@@ -723,8 +730,13 @@ function bindTeachersView(root) {
                                 <tr>
                                     <td><strong>${escapeHtml(t.staffNumber)}</strong></td>
                                     <td>
-                                        <strong>${escapeHtml(fullName(t))}</strong>
-                                        ${contactLine ? `<div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(contactLine)}</div>` : ""}
+                                        <div style="display:flex;align-items:center;gap:10px;">
+                                            <span class="stu-avatar stu-avatar-fallback" data-tch-avatar="${escapeHtml(t.id)}" data-has-photo="${t.profileImageKey ? "1" : "0"}">${escapeHtml(getInitials(t.firstName, t.lastName, "TC"))}</span>
+                                            <div>
+                                                <strong>${escapeHtml(fullName(t))}</strong>
+                                                ${contactLine ? `<div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(contactLine)}</div>` : ""}
+                                            </div>
+                                        </div>
                                     </td>
                                     <td>
                                         <div>${escapeHtml(t.department || "-")}</div>
@@ -767,6 +779,20 @@ function bindTeachersView(root) {
                     assignUnitSelect?.focus();
                 }
             });
+        });
+
+        // Lazy-load authorized teacher photo thumbnails
+        directoryTableContainer.querySelectorAll("[data-tch-avatar][data-has-photo='1']").forEach((el) => {
+            const teacherId = el.dataset.tchAvatar;
+            fetchAuthorizedBlobUrl(`/teachers/${encodeURIComponent(teacherId)}/photo`).then((url) => {
+                if (url && el.isConnected) {
+                    const img = document.createElement("img");
+                    img.src = url;
+                    img.alt = "Teacher photo";
+                    img.className = "stu-avatar";
+                    el.replaceWith(img);
+                }
+            }).catch(() => {});
         });
     }
 
@@ -877,7 +903,24 @@ function bindTeachersView(root) {
         profileContent.style.display = "block";
         profileStatusBadge.innerHTML = `${statusBadge(t.employmentStatus)} ${employmentTypeBadge(t.employmentType)}`;
 
+        const initials = getInitials(t.firstName, t.lastName, "TC");
         profileDetailsBody.innerHTML = `
+            <div class="stu-photo-layout" style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+                <div class="stu-photo-current" id="tch-photo-current">
+                    <span class="stu-avatar stu-avatar-fallback stu-avatar-lg">${escapeHtml(initials)}</span>
+                </div>
+                <form id="tch-photo-form" class="stu-photo-form" novalidate>
+                    <div class="form-group">
+                        <label class="form-label" for="tch-photo-file">Teacher Profile Photo (JPG, PNG, WebP — max 2 MB)</label>
+                        <input class="form-control" type="file" id="tch-photo-file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+                    </div>
+                    <div id="tch-photo-preview" class="stu-photo-preview-wrap" style="display:none;"></div>
+                    <div class="settings-form-actions" style="margin-top:8px;">
+                        <button type="submit" class="btn btn-success btn-sm" id="tch-photo-save">📤 Upload / Replace Photo</button>
+                        <button type="button" class="btn btn-danger btn-sm" id="tch-photo-remove" style="display:${t.profileImageKey ? "inline-flex" : "none"};">🗑️ Remove Photo</button>
+                    </div>
+                </form>
+            </div>
             <div class="teachers-detail-grid">
                 <div><strong>Full Name:</strong><br>${escapeHtml(fullName(t))}</div>
                 <div><strong>Staff Number:</strong><br>${escapeHtml(t.staffNumber)}</div>
@@ -897,6 +940,97 @@ function bindTeachersView(root) {
                 <div class="full-width"><strong>Biography:</strong><br>${escapeHtml(t.bio || "-")}</div>
             </div>
         `;
+
+        // Bind Teacher Photo preview, upload, replace, remove
+        const photoCurrent = profileDetailsBody.querySelector("#tch-photo-current");
+        const photoForm = profileDetailsBody.querySelector("#tch-photo-form");
+        const photoFile = profileDetailsBody.querySelector("#tch-photo-file");
+        const photoPreview = profileDetailsBody.querySelector("#tch-photo-preview");
+        const photoSaveBtn = profileDetailsBody.querySelector("#tch-photo-save");
+        const photoRemoveBtn = profileDetailsBody.querySelector("#tch-photo-remove");
+        let pendingPhotoUrl = null;
+
+        if (t.profileImageKey) {
+            fetchAuthorizedBlobUrl(`/teachers/${encodeURIComponent(t.id)}/photo`).then((url) => {
+                if (url && photoCurrent.isConnected) {
+                    photoCurrent.innerHTML = `<img src="${url}" alt="${escapeHtml(fullName(t))}" class="stu-avatar stu-avatar-lg">`;
+                }
+            }).catch(() => {});
+        }
+
+        photoFile.addEventListener("change", () => {
+            if (pendingPhotoUrl) {
+                URL.revokeObjectURL(pendingPhotoUrl);
+                pendingPhotoUrl = null;
+            }
+            const file = photoFile.files?.[0];
+            if (!file) {
+                photoPreview.style.display = "none";
+                return;
+            }
+            const err = validatePhotoFile(file, MAX_AVATAR_BYTES);
+            if (err) {
+                showBanner("error", err);
+                photoPreview.style.display = "none";
+                return;
+            }
+            pendingPhotoUrl = URL.createObjectURL(file);
+            photoPreview.style.display = "flex";
+            photoPreview.innerHTML = `
+                <img src="${pendingPhotoUrl}" alt="Teacher photo preview" class="stu-avatar stu-avatar-lg">
+                <div>
+                    <div style="font-weight:700;font-size:0.84rem;color:var(--royal-blue-900);">Ready to upload</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(file.name)} (${escapeHtml(formatFileSize(file.size))})</div>
+                </div>
+            `;
+        });
+
+        photoForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const file = photoFile.files?.[0];
+            const err = validatePhotoFile(file, MAX_AVATAR_BYTES);
+            if (err) {
+                showBanner("error", err);
+                return;
+            }
+            const fd = new FormData();
+            fd.append("file", file);
+            photoSaveBtn.disabled = true;
+            photoSaveBtn.textContent = "⏳ Uploading...";
+            try {
+                await apiRequest(`/teachers/${encodeURIComponent(t.id)}/photo`, {
+                    method: "POST",
+                    body: fd
+                });
+                showBanner("success", `Photo updated for ${fullName(t)}.`);
+                showToast("Teacher photo uploaded!", "success");
+                await Promise.all([loadTeacherProfile(t.id), loadTeachersPage(state.page)]);
+            } catch (uploadErr) {
+                showBanner("error", `Teacher photo upload failed: ${uploadErr.message}`);
+                showToast(uploadErr.message, "error");
+            } finally {
+                photoSaveBtn.disabled = false;
+                photoSaveBtn.textContent = "📤 Upload / Replace Photo";
+            }
+        });
+
+        photoRemoveBtn.addEventListener("click", async () => {
+            if (!confirm(`Remove profile photo for ${fullName(t)}?`)) return;
+            photoRemoveBtn.disabled = true;
+            photoRemoveBtn.textContent = "⏳ Removing...";
+            try {
+                await apiRequest(`/teachers/${encodeURIComponent(t.id)}/photo`, { method: "DELETE" });
+                showBanner("success", `Photo removed for ${fullName(t)}.`);
+                showToast("Teacher photo removed!", "success");
+                await Promise.all([loadTeacherProfile(t.id), loadTeachersPage(state.page)]);
+            } catch (delErr) {
+                showBanner("error", `Failed to remove photo: ${delErr.message}`);
+                showToast(delErr.message, "error");
+            } finally {
+                photoRemoveBtn.disabled = false;
+                photoRemoveBtn.textContent = "🗑️ Remove Photo";
+            }
+        });
 
         statusSelect.value = t.employmentStatus;
 

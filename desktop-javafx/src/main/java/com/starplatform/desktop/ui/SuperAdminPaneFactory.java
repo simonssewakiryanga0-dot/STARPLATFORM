@@ -567,6 +567,153 @@ public class SuperAdminPaneFactory {
         }, ex -> host.getChildren().setAll(errorCard("Unable to load support tickets", ex)));
     }
 
+    public Node buildPlatformPaymentsView() {
+        StackPane host = new StackPane();
+        loadPlatformPaymentsInto(host);
+        return host;
+    }
+
+    private void loadPlatformPaymentsInto(StackPane host) {
+        host.getChildren().setAll(UiComponents.loadingBox("Loading STAR PLATFORM subscription revenue & school collections..."));
+        record RevenueBundle(JsonNode subRevenue, JsonNode schoolSummary) {}
+        UiComponents.runAsync(() -> new RevenueBundle(
+                api.getSuperAdminSubscriptionRevenue(),
+                api.getSuperAdminPaymentSummary()
+        ), bundle -> {
+            VBox page = new VBox(14);
+            page.getChildren().add(UiComponents.heroBanner(
+                    "Platform Revenue & School Collections",
+                    "Track STAR PLATFORM's own subscription revenue separately from school fee collections."
+            ));
+
+            // TAB 1: My Subscription Revenue (Schools -> STAR PLATFORM)
+            JsonNode rev = bundle.subRevenue();
+            String revCurr = UiComponents.firstText(rev, "currencyCode");
+            if ("-".equals(revCurr)) revCurr = "UGX";
+            List<JsonNode> subPayments = UiComponents.extractList(rev.path("payments"));
+
+            HBox subKpis = new HBox(14,
+                    UiComponents.glossyKpiCard("👑", UiComponents.formatMoney(rev.path("totalRevenueUgx"), revCurr), "STAR PLATFORM Subscription Revenue", null, "kpi-green", null),
+                    UiComponents.glossyKpiCard("🧾", String.valueOf(rev.path("totalPaymentsCount").asLong(0)), "Subscription Payments", null, "kpi-blue", null),
+                    UiComponents.glossyKpiCard("🏫", String.valueOf(rev.path("payingSchoolsCount").asLong(0)), "Paying Schools", null, "kpi-purple", null)
+            );
+            final String rCurr = revCurr;
+            TableView<JsonNode> subTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Receipt No.", n -> UiComponents.firstText(n, "receiptNumber"), 150),
+                    new UiComponents.ColumnSpec("School", n -> UiComponents.firstText(n, "institutionName"), 170),
+                    new UiComponents.ColumnSpec("Plan", n -> UiComponents.firstText(n, "planName", "planCode"), 120),
+                    new UiComponents.ColumnSpec("Amount", n -> UiComponents.formatMoney(n.path("amountUgx"), rCurr), 120),
+                    new UiComponents.ColumnSpec("Method", n -> UiComponents.firstText(n, "paymentMethod"), 110),
+                    new UiComponents.ColumnSpec("Paid On", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "paidAt")), 140)
+            ), subPayments, "No school subscription payments recorded yet.");
+
+            Button dlSubBtn = new Button("📄 Download Selected Subscription Receipt PDF");
+            dlSubBtn.getStyleClass().add("btn-primary");
+            dlSubBtn.setOnAction(ev -> {
+                JsonNode sel = subTable.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a Receipt", "Click a subscription payment row first.");
+                    return;
+                }
+                String payId = UiComponents.firstText(sel, "id");
+                dlSubBtn.setDisable(true);
+                UiComponents.runAsync(() -> api.downloadSuperAdminSubscriptionReceiptPdf(payId), doc -> {
+                    dlSubBtn.setDisable(false);
+                    UiComponents.savePdfWithChooser(host.getScene() != null ? host.getScene().getWindow() : null,
+                            doc.bytes(), doc.filename());
+                }, err -> {
+                    dlSubBtn.setDisable(false);
+                    UiComponents.showError("Download Failed", err.getMessage());
+                });
+            });
+            VBox tab1Body = new VBox(14, subKpis, UiComponents.glassCard("👑 Schools → STAR PLATFORM Ledger (" + subPayments.size() + ")", new VBox(10, dlSubBtn, subTable)));
+            tab1Body.setPadding(new Insets(12, 0, 0, 0));
+
+            // TAB 2: School Fee Collections Oversight (Parents & Students -> Schools)
+            JsonNode sum = bundle.schoolSummary();
+            String feeCurr = UiComponents.firstText(sum, "currencyCode");
+            if ("-".equals(feeCurr)) feeCurr = "UGX";
+            List<JsonNode> schools = UiComponents.extractList(sum.path("schools"));
+
+            HBox feeKpis = new HBox(14,
+                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(sum.path("totalCollected"), feeCurr), "School Fees Collected", null, "kpi-green", null),
+                    UiComponents.glossyKpiCard("🧾", UiComponents.formatMoney(sum.path("totalPending"), feeCurr), "Outstanding Balances", null, "kpi-red", null),
+                    UiComponents.glossyKpiCard("💳", String.valueOf(sum.path("totalPaymentsCount").asLong(0)), "School Fee Payments", null, "kpi-blue", null)
+            );
+            final String fCurr = feeCurr;
+            TableView<JsonNode> rollupTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("School", n -> UiComponents.firstText(n, "institutionName"), 180),
+                    new UiComponents.ColumnSpec("Code", n -> UiComponents.firstText(n, "institutionCode"), 90),
+                    new UiComponents.ColumnSpec("Total Billed", n -> UiComponents.formatMoney(n.path("totalBilled"), fCurr), 120),
+                    new UiComponents.ColumnSpec("Collected", n -> UiComponents.formatMoney(n.path("totalCollected"), fCurr), 120),
+                    new UiComponents.ColumnSpec("Pending", n -> UiComponents.formatMoney(n.path("totalPending"), fCurr), 120),
+                    new UiComponents.ColumnSpec("Payments", n -> UiComponents.firstText(n, "paymentCount"), 80)
+            ), schools, "No school fee collections recorded yet.");
+
+            VBox scopedHost = new VBox(10, new Label("Select a school row above and click 'Inspect Selected School' to view school-scoped payments."));
+            Button inspectBtn = new Button("🏫 Inspect Selected School Payments");
+            inspectBtn.getStyleClass().add("btn-primary");
+            inspectBtn.setOnAction(ev -> {
+                JsonNode sel = rollupTable.getSelectionModel().getSelectedItem();
+                if (sel == null) {
+                    UiComponents.showInfo("Select a School", "Please explicitly select a school row first.");
+                    return;
+                }
+                String schoolId = UiComponents.firstText(sel, "institutionId");
+                String schoolLabel = UiComponents.firstText(sel, "institutionName");
+                scopedHost.getChildren().setAll(UiComponents.loadingBox("Loading payments for " + schoolLabel + "..."));
+                UiComponents.runAsync(() -> api.listSuperAdminSchoolPayments(schoolId), scoped -> {
+                    List<JsonNode> payRows = UiComponents.extractList(scoped.path("payments"));
+                    TableView<JsonNode> payTable = UiComponents.buildTable(List.of(
+                            new UiComponents.ColumnSpec("Receipt No.", n -> UiComponents.firstText(n, "receiptNumber"), 140),
+                            new UiComponents.ColumnSpec("Student", n -> UiComponents.firstText(n, "studentName"), 150),
+                            new UiComponents.ColumnSpec("Invoice", n -> UiComponents.firstText(n, "invoiceNumber"), 120),
+                            new UiComponents.ColumnSpec("Amount", n -> UiComponents.formatMoney(n.path("amountPaid"), fCurr), 120),
+                            new UiComponents.ColumnSpec("Method", n -> UiComponents.firstText(n, "paymentMethod"), 110),
+                            new UiComponents.ColumnSpec("Date", n -> UiComponents.firstText(n, "paymentDate"), 100)
+                    ), payRows, "No fee payments recorded for " + schoolLabel + " yet.");
+
+                    Button dlFeeBtn = new Button("📄 Download School Fee Receipt PDF");
+                    dlFeeBtn.getStyleClass().add("btn-outline");
+                    dlFeeBtn.setOnAction(e2 -> {
+                        JsonNode pSel = payTable.getSelectionModel().getSelectedItem();
+                        if (pSel == null) {
+                            UiComponents.showInfo("Select a Payment", "Click a payment row first.");
+                            return;
+                        }
+                        String pId = UiComponents.firstText(pSel, "paymentId", "id");
+                        dlFeeBtn.setDisable(true);
+                        UiComponents.runAsync(() -> api.downloadSuperAdminSchoolReceiptPdf(schoolId, pId), doc -> {
+                            dlFeeBtn.setDisable(false);
+                            UiComponents.savePdfWithChooser(host.getScene() != null ? host.getScene().getWindow() : null,
+                                    doc.bytes(), doc.filename());
+                        }, err -> {
+                            dlFeeBtn.setDisable(false);
+                            UiComponents.showError("Receipt Download Failed", err.getMessage());
+                        });
+                    });
+                    scopedHost.getChildren().setAll(new VBox(10, dlFeeBtn, payTable));
+                }, err -> scopedHost.getChildren().setAll(errorCard("Unable to load school payments", err)));
+            });
+
+            VBox tab2Body = new VBox(14,
+                    feeKpis,
+                    UiComponents.glassCard("📊 Aggregated Fee Collections by School", new VBox(10, inspectBtn, rollupTable)),
+                    UiComponents.glassCard("🏫 Selected School Payments (Explicit Selection Required)", scopedHost)
+            );
+            tab2Body.setPadding(new Insets(12, 0, 0, 0));
+
+            javafx.scene.control.TabPane tabs = new javafx.scene.control.TabPane();
+            tabs.setTabClosingPolicy(javafx.scene.control.TabPane.TabClosingPolicy.UNAVAILABLE);
+            tabs.getTabs().addAll(
+                    new javafx.scene.control.Tab("👑 My Subscription Revenue (Schools → STAR PLATFORM)", tab1Body),
+                    new javafx.scene.control.Tab("🏫 School Fee Collections Oversight (Parents & Students → Schools)", tab2Body)
+            );
+            page.getChildren().add(tabs);
+            host.getChildren().setAll(page);
+        }, ex -> host.getChildren().setAll(errorCard("Unable to load platform payment data", ex)));
+    }
+
     private BarChart<String, Number> buildSchoolsOverviewChart(
             List<JsonNode> institutions,
             long totalSchools,

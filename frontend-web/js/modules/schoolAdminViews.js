@@ -10,6 +10,7 @@ import { renderExamsView } from "./examinationsView.js";
 import { renderResultsReportCardsView } from "./marksGradingView.js";
 import { renderReportCardsView } from "./reportCardsView.js";
 import { renderFinanceView } from "./financeView.js";
+import { renderSchoolBillingView } from "./billingView.js";
 import { renderLibraryView } from "./libraryView.js";
 import { renderNotificationsView } from "./notificationsView.js";
 import { renderSchoolSettingsView } from "./settingsView.js";
@@ -30,6 +31,7 @@ export async function renderSchoolAdminRoute(route, onNavigate) {
         case "sc-marks": return renderResultsReportCardsView();
         case "sc-reports": return renderReportCardsView();
         case "sc-finance": return renderFinanceView();
+        case "sc-billing": return renderSchoolBillingView();
         case "sc-library": return renderLibraryView();
         case "sc-notifications": return renderNotificationsView();
         case "sc-settings": return renderSchoolSettingsView();

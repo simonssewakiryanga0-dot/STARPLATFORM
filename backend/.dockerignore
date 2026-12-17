@@ -1,0 +1,10 @@
+target/
+storage/
+uploads/
+logs/
+.env
+.env.*
+*.log
+.idea/
+*.iml
+.git/

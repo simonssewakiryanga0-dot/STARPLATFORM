@@ -1,6 +1,7 @@
 package com.starplatform.modules.institutions.service;
 
 import com.starplatform.common.exception.BusinessValidationException;
+import com.starplatform.common.exception.ForbiddenException;
 import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.infrastructure.storage.LocalFileStorageService;
 import com.starplatform.modules.academic.entity.AcademicUnit;
@@ -44,6 +45,8 @@ import java.util.UUID;
 public class SchoolAdminService {
 
     private static final int MAX_SCHOOL_PHOTOS = 5;
+    private static final java.util.regex.Pattern HEX_COLOR_PATTERN =
+            java.util.regex.Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     private final InstitutionRepository institutionRepository;
     private final InstitutionPhotoRepository photoRepository;
@@ -106,9 +109,19 @@ public class SchoolAdminService {
 
     @Transactional
     public InstitutionSummaryDto updateSchoolBranding(UUID institutionId, UpdateSchoolBrandingRequest req, UUID actorUserId) {
+        if (req.schoolId() != null && !req.schoolId().equals(institutionId)) {
+            throw new ForbiddenException("Cross-school settings modification is forbidden");
+        }
         Institution school = institutionRepository.findById(institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
 
+        if (req.institutionName() != null) {
+            if (!StringUtils.hasText(req.institutionName())) {
+                throw new BusinessValidationException("INVALID_SCHOOL_NAME", "School name cannot be blank");
+            }
+            school.setInstitutionName(req.institutionName().trim());
+        }
+        if (req.shortName() != null) school.setShortName(trimOrNull(req.shortName()));
         if (req.motto() != null) school.setMotto(trimOrNull(req.motto()));
         if (req.description() != null) school.setDescription(trimOrNull(req.description()));
         if (StringUtils.hasText(req.email())) school.setEmail(req.email().trim().toLowerCase());
@@ -116,10 +129,13 @@ public class SchoolAdminService {
         if (req.website() != null) school.setWebsite(trimOrNull(req.website()));
         if (req.physicalAddress() != null) school.setPhysicalAddress(trimOrNull(req.physicalAddress()));
         if (req.district() != null) school.setDistrict(trimOrNull(req.district()));
+        if (req.primaryColor() != null) school.setPrimaryColor(normalizeHexColor(req.primaryColor(), "primaryColor"));
+        if (req.secondaryColor() != null) school.setSecondaryColor(normalizeHexColor(req.secondaryColor(), "secondaryColor"));
+        if (req.loginAccentColor() != null) school.setLoginAccentColor(normalizeHexColor(req.loginAccentColor(), "loginAccentColor"));
 
         Institution saved = institutionRepository.save(school);
         auditService.record(institutionId, actorUserId, "SCHOOL_BRANDING_UPDATED", "Institution",
-                institutionId, AuditLog.AuditLevel.INFO, "Updated own school branding and contact settings", null, null);
+                institutionId, AuditLog.AuditLevel.INFO, "Updated own school identity, profile, and branding settings", null, null);
         return InstitutionSummaryDto.from(saved);
     }
 
@@ -163,6 +179,25 @@ public class SchoolAdminService {
         auditService.record(institutionId, actorUserId, "INSTITUTION_LOGO_UPDATED", "Institution",
                 institutionId, AuditLog.AuditLevel.INFO, "Updated official school logo", null,
                 Map.of("logoKey", newLogoKey));
+        return InstitutionSummaryDto.from(saved);
+    }
+
+    @Transactional
+    public InstitutionSummaryDto deleteOwnLogo(UUID institutionId, UUID actorUserId) {
+        Institution school = institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("INSTITUTION_NOT_FOUND", "Institution not found"));
+        String oldLogoKey = school.getLogoKey();
+        if (!StringUtils.hasText(oldLogoKey)) {
+            throw new ResourceNotFoundException("LOGO_NOT_FOUND", "School logo has not been uploaded");
+        }
+
+        school.setLogoKey(null);
+        Institution saved = institutionRepository.save(school);
+        fileStorageService.deleteIfExists(oldLogoKey);
+
+        auditService.record(institutionId, actorUserId, "INSTITUTION_LOGO_REMOVED", "Institution",
+                institutionId, AuditLog.AuditLevel.WARNING, "Removed official school logo", null,
+                Map.of("removedLogoKey", oldLogoKey));
         return InstitutionSummaryDto.from(saved);
     }
 
@@ -221,6 +256,17 @@ public class SchoolAdminService {
         InstitutionPhoto photo = photoRepository.findByIdAndInstitutionId(photoId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("PHOTO_NOT_FOUND", "School photo not found"));
         return photo.getPhotoKey();
+    }
+
+    private String normalizeHexColor(String value, String fieldName) {
+        String trimmed = value == null ? "" : value.trim();
+        if (!HEX_COLOR_PATTERN.matcher(trimmed).matches()) {
+            throw new BusinessValidationException(
+                    "INVALID_BRAND_COLOR",
+                    fieldName + " must be a valid 6-digit hex color (e.g. #0d47a1)"
+            );
+        }
+        return trimmed.toLowerCase();
     }
 
     private String trimOrNull(String value) {

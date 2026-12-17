@@ -21,7 +21,7 @@ interface Props {
   onAuthenticated: (session: AuthResponseData) => void;
 }
 
-type RoleHint = "STUDENT" | "TEACHER";
+type RoleHint = "STUDENT" | "TEACHER" | "PARENT";
 
 /**
  * Mobile Login Screen preserving the unmodified official STAR PLATFORM logo
@@ -89,11 +89,11 @@ export function LoginScreen({ onAuthenticated }: Props) {
           <View style={styles.card}>
             <Text style={styles.title}>Welcome Back</Text>
             <Text style={styles.subtitle}>
-              Sign in to your Teacher or Student mobile portal
+              Sign in to your Student, Teacher, or Parent mobile portal
             </Text>
 
             <View style={styles.roleRow}>
-              {(["STUDENT", "TEACHER"] as const).map((hint) => {
+              {(["STUDENT", "TEACHER", "PARENT"] as const).map((hint) => {
                 const active = roleHint === hint;
                 return (
                   <TouchableOpacity
@@ -106,7 +106,11 @@ export function LoginScreen({ onAuthenticated }: Props) {
                     disabled={loading}
                   >
                     <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                      {hint === "STUDENT" ? "Student Portal" : "Teacher Portal"}
+                      {hint === "STUDENT"
+                        ? "Student"
+                        : hint === "TEACHER"
+                          ? "Teacher"
+                          : "Parent"}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -116,14 +120,18 @@ export function LoginScreen({ onAuthenticated }: Props) {
             <Text style={styles.label}>
               {roleHint === "STUDENT"
                 ? "Admission Number / Email"
-                : "Staff ID / Email"}
+                : roleHint === "TEACHER"
+                  ? "Staff ID / Email"
+                  : "Parent Email / Username"}
             </Text>
             <TextInput
               style={styles.input}
               placeholder={
                 roleHint === "STUDENT"
                   ? "e.g. KSA-2026-0004 or student@school.ug"
-                  : "e.g. KSA-TEA-001 or teacher@school.ug"
+                  : roleHint === "TEACHER"
+                    ? "e.g. KSA-TEA-001 or teacher@school.ug"
+                    : "e.g. parent@school.ug"
               }
               placeholderTextColor="#7b8fa8"
               autoCapitalize="none"

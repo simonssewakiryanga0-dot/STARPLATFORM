@@ -3,6 +3,7 @@ import { authStore } from "../core/authStore.js";
 import { APP_CONFIG } from "../core/config.js";
 import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { fetchAuthorizedBlobUrl } from "../core/mediaHelper.js";
 
 const INSTITUTION_TYPES = [
     { value: "PRIMARY", label: "Primary School" },
@@ -139,6 +140,8 @@ export async function renderSuperAdminRoute(route, onNavigate) {
             return renderAddSchoolForm(onNavigate);
         case "sa-subscriptions":
             return renderSubscriptionsManager();
+        case "sa-payments":
+            return renderPlatformPaymentsManager();
         case "sa-audit":
             return renderAuditLogsManager();
         case "sa-support":
@@ -183,6 +186,7 @@ async function renderDashboard(onNavigate) {
                             <button type="button" class="quick-tile" data-jump="sa-add-school"><span class="qt-icon">🏫</span><span>Add School</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-schools"><span class="qt-icon">📋</span><span>Manage Schools</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-subscriptions"><span class="qt-icon">👑</span><span>Subscriptions</span></button>
+                            <button type="button" class="quick-tile" data-jump="sa-payments"><span class="qt-icon">💳</span><span>Payments</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-audit"><span class="qt-icon">🛡️</span><span>Audit Logs</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-support"><span class="qt-icon">🎧</span><span>Support Tickets</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-settings"><span class="qt-icon">⚙️</span><span>System Settings</span></button>
@@ -390,6 +394,27 @@ async function renderSchoolsManager(onNavigate) {
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-sm" id="sa-logo-btn">⬆️ Upload Logo</button>
                             </form>
+
+                            <hr style="border:none;border-top:1px solid var(--border-subtle);margin:16px 0;">
+
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                <h4 style="margin:0;color:var(--royal-blue-900);">🖼️ School Photo Gallery (Max 5)</h4>
+                                <span class="badge badge-info" id="sa-gallery-count">0 / 5</span>
+                            </div>
+                            <div id="sa-gallery-grid" class="settings-gallery-grid" style="margin-bottom:12px;">
+                                <div class="empty-state">No gallery photos uploaded yet.</div>
+                            </div>
+                            <form id="sa-gallery-form">
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-gallery-file">Add School Gallery Photo (PNG, JPEG, or WebP — up to 5 MB)</label>
+                                    <input class="form-control" type="file" id="sa-gallery-file" accept="image/png,image/jpeg,image/webp" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="sa-gallery-caption">Caption (Optional)</label>
+                                    <input class="form-control" type="text" id="sa-gallery-caption" maxlength="200" placeholder="e.g. Main Administration Block">
+                                </div>
+                                <button type="submit" class="btn btn-success btn-sm" id="sa-gallery-btn">🖼️ Add Photo to Gallery</button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -422,6 +447,12 @@ async function renderSchoolsManager(onNavigate) {
             const activateBtn = root.querySelector("#sa-btn-activate");
             const logoForm = root.querySelector("#sa-logo-form");
             const logoFile = root.querySelector("#sa-logo-file");
+            const galleryCount = root.querySelector("#sa-gallery-count");
+            const galleryGrid = root.querySelector("#sa-gallery-grid");
+            const galleryForm = root.querySelector("#sa-gallery-form");
+            const galleryFile = root.querySelector("#sa-gallery-file");
+            const galleryCaption = root.querySelector("#sa-gallery-caption");
+            const galleryBtn = root.querySelector("#sa-gallery-btn");
 
             function showBanner(type, msg) {
                 banner.innerHTML = msg ? `<div class="sa-alert ${escapeHtml(type)}" role="alert">${escapeHtml(msg)}</div>` : "";
@@ -531,10 +562,70 @@ async function renderSchoolsManager(onNavigate) {
 
                     suspendBtn.disabled = s.status === "SUSPENDED";
                     activateBtn.disabled = s.status === "ACTIVE";
+                    renderSchoolGallery(s);
                     detailCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 } catch (err) {
                     showBanner("error", `Could not load school overview: ${err.message}`);
                 }
+            }
+
+            async function renderSchoolGallery(school) {
+                const photos = school?.photos || [];
+                galleryCount.textContent = `${photos.length} / 5`;
+                galleryBtn.disabled = photos.length >= 5;
+                if (photos.length === 0) {
+                    galleryGrid.innerHTML = `<div class="empty-state">No gallery photos uploaded for this school yet.</div>`;
+                    return;
+                }
+                galleryGrid.innerHTML = photos.map((p) => `
+                    <div class="settings-gallery-item" data-sa-photo-id="${escapeHtml(p.id)}">
+                        <div class="settings-gallery-img-wrap" data-sa-photo-slot="${escapeHtml(p.id)}">
+                            <span style="font-size:0.78rem;color:var(--text-muted);">Loading...</span>
+                        </div>
+                        <div class="settings-gallery-meta">
+                            <span class="settings-gallery-caption">${escapeHtml(p.caption || "School photo")}</span>
+                            <button type="button" class="btn btn-danger btn-sm sa-del-photo-btn" data-photo-id="${escapeHtml(p.id)}">🗑️</button>
+                        </div>
+                    </div>
+                `).join("");
+
+                photos.forEach((p) => {
+                    const slot = galleryGrid.querySelector(`[data-sa-photo-slot="${CSS.escape(p.id)}"]`);
+                    if (!slot) return;
+                    fetchAuthorizedBlobUrl(`/institutions/${encodeURIComponent(school.id)}/media/photos/${encodeURIComponent(p.id)}`)
+                        .then((url) => {
+                            if (url && slot.isConnected) {
+                                slot.innerHTML = `<img src="${url}" alt="${escapeHtml(p.caption || "School photo")}" style="width:100%;height:110px;object-fit:cover;border-radius:8px;">`;
+                            } else if (slot.isConnected) {
+                                slot.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted);">Preview unavailable</span>`;
+                            }
+                        }).catch(() => {});
+                });
+
+                galleryGrid.querySelectorAll(".sa-del-photo-btn").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const photoId = btn.dataset.photoId;
+                        showModal({
+                            type: "danger",
+                            title: "Delete School Gallery Photo?",
+                            message: "This photograph will be permanently removed from the school's gallery.",
+                            confirmText: "Delete Photo",
+                            onConfirm: async () => {
+                                try {
+                                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(school.id)}/photos/${encodeURIComponent(photoId)}`, {
+                                        method: "DELETE"
+                                    });
+                                    showBanner("success", "School gallery photograph deleted.");
+                                    showToast("Photo deleted!", "success");
+                                    await openSchoolDetail(school.id);
+                                } catch (err) {
+                                    showBanner("error", err.message);
+                                    showToast(err.message, "error");
+                                }
+                            }
+                        });
+                    });
+                });
             }
 
             editForm.addEventListener("submit", async (e) => {
@@ -615,6 +706,36 @@ async function renderSchoolsManager(onNavigate) {
                     showToast(err.message, "error");
                 } finally {
                     btn.disabled = false;
+                }
+            });
+
+            galleryForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.selectedId || !galleryFile.files?.[0]) {
+                    showToast("Please select a gallery image first.", "error");
+                    return;
+                }
+                const fd = new FormData();
+                fd.append("file", galleryFile.files[0]);
+                const caption = galleryCaption.value.trim();
+                const query = caption ? `?caption=${encodeURIComponent(caption)}` : "";
+                galleryBtn.disabled = true;
+                galleryBtn.textContent = "⏳ Uploading...";
+                try {
+                    await apiRequest(`/super-admin/institutions/${encodeURIComponent(state.selectedId)}/photos${query}`, {
+                        method: "POST",
+                        body: fd
+                    });
+                    galleryForm.reset();
+                    showBanner("success", "School gallery photo uploaded successfully.");
+                    showToast("Gallery photo added!", "success");
+                    await openSchoolDetail(state.selectedId);
+                } catch (err) {
+                    showBanner("error", err.message);
+                    showToast(err.message, "error");
+                } finally {
+                    galleryBtn.disabled = (state.selected?.photos || []).length >= 5;
+                    galleryBtn.textContent = "🖼️ Add Photo to Gallery";
                 }
             });
 
@@ -1466,8 +1587,8 @@ async function renderPlatformSettingsView() {
                     <div class="card-body" style="line-height:2;">
                         <div><strong>Platform:</strong> STAR PLATFORM (Learn • Manage • Excel)</div>
                         <div><strong>Backend Stack:</strong> Java 21 LTS + Spring Boot 3.4.5</div>
-                        <div><strong>Database Engine:</strong> PostgreSQL 18 + Flyway Migrations (V1–V15)</div>
-                        <div><strong>Tenant Isolation:</strong> Spring Security JWT + PostgreSQL Forced RLS (38 tables)</div>
+                        <div><strong>Database Engine:</strong> PostgreSQL 18 + Flyway Migrations (V1–V18)</div>
+                        <div><strong>Tenant Isolation:</strong> Spring Security JWT + PostgreSQL Forced RLS</div>
                     </div>
                 </div>
                 <div class="glass-card">
@@ -1479,5 +1600,427 @@ async function renderPlatformSettingsView() {
                 </div>
             </div>
         `
+    };
+}
+
+// ==================== 8. MULTI-SCHOOL PLATFORM PAYMENTS (PHASE 6) ====================
+
+async function renderPlatformPaymentsManager() {
+    return {
+        html: `
+            <section class="hero-banner">
+                <div>
+                    <h2>Platform Revenue &amp; Multi-School Payment Oversight</h2>
+                    <p>Track STAR PLATFORM's own subscription revenue from schools separately from individual school fee collections.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="sa-pay-refresh">🔄 Refresh</button>
+            </section>
+
+            <div id="sa-pay-banner"></div>
+
+            <div class="portal-tabs" role="tablist" aria-label="Super Admin Payment Views" style="margin-bottom:var(--space-4);display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="sa-pay-tab-subs" role="tab" aria-selected="true">
+                    👑 My Subscription Revenue (Schools → STAR PLATFORM)
+                </button>
+                <button type="button" class="btn btn-outline" id="sa-pay-tab-fees" role="tab" aria-selected="false">
+                    🏫 School Fee Collections Oversight (Parents &amp; Students → Schools)
+                </button>
+            </div>
+
+            <!-- TAB 1: MY SUBSCRIPTION REVENUE (SCHOOLS -> STAR PLATFORM) -->
+            <div id="sa-pay-panel-subs">
+                <section class="kpi-grid" aria-live="polite">
+                    <div class="kpi-card green"><div class="kpi-icon">👑</div><div><div class="kpi-value" id="sa-sub-kpi-revenue">UGX 0</div><div class="kpi-label">STAR PLATFORM Subscription Revenue</div></div></div>
+                    <div class="kpi-card blue"><div class="kpi-icon">🧾</div><div><div class="kpi-value" id="sa-sub-kpi-count">0</div><div class="kpi-label">Subscription Payments</div></div></div>
+                    <div class="kpi-card purple"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-sub-kpi-schools">0</div><div class="kpi-label">Paying Schools</div></div></div>
+                </section>
+
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>👑 Subscription Payments Ledger (Schools → STAR PLATFORM)</h3>
+                        <span class="badge badge-success">Platform Revenue</span>
+                    </div>
+                    <div class="card-body" id="sa-sub-ledger-host">
+                        <div class="empty-state">Loading STAR PLATFORM subscription revenue...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: SCHOOL FEE COLLECTIONS OVERSIGHT (PARENTS & STUDENTS -> SCHOOLS) -->
+            <div id="sa-pay-panel-fees" hidden>
+                <section class="kpi-grid" aria-live="polite">
+                    <div class="kpi-card green"><div class="kpi-icon">💰</div><div><div class="kpi-value" id="sa-pay-kpi-collected">UGX 0</div><div class="kpi-label">Total Fee Collections (All Schools)</div></div></div>
+                    <div class="kpi-card red"><div class="kpi-icon">🧾</div><div><div class="kpi-value" id="sa-pay-kpi-pending">UGX 0</div><div class="kpi-label">Outstanding School Balances</div></div></div>
+                    <div class="kpi-card blue"><div class="kpi-icon">💳</div><div><div class="kpi-value" id="sa-pay-kpi-count">0</div><div class="kpi-label">Total School Fee Payments</div></div></div>
+                    <div class="kpi-card purple"><div class="kpi-icon">🏫</div><div><div class="kpi-value" id="sa-pay-kpi-schools">0</div><div class="kpi-label">Registered Schools</div></div></div>
+                </section>
+
+                <div class="glass-card" style="margin-bottom:18px;">
+                    <div class="card-header">
+                        <h3>📊 Aggregated Fee Collections by School (Read-Only)</h3>
+                        <span class="badge badge-info">Tenant-Safe Rollup</span>
+                    </div>
+                    <div class="card-body" id="sa-pay-schools-table">
+                        <div class="empty-state">Loading aggregated school payment totals...</div>
+                    </div>
+                </div>
+
+                <div class="glass-card" id="sa-pay-scoped-card">
+                    <div class="card-header">
+                        <h3>🏫 Explicit School Payment Workspace</h3>
+                        <div class="sa-row-actions">
+                            <select id="sa-pay-school-select" class="form-control" style="min-width:240px;">
+                                <option value="">-- Explicitly select a school to act --</option>
+                            </select>
+                            <button type="button" class="btn btn-primary btn-sm" id="sa-pay-load-school-btn">Load School Payments</button>
+                        </div>
+                    </div>
+                    <div class="card-body" id="sa-pay-scoped-body">
+                        <div class="sa-alert warning" role="status">
+                            <strong>School Selection Required:</strong> Select a school from the dropdown or click <em>Select School</em> in the table above before viewing individual payments or downloading official receipts.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `,
+        bind: (root) => {
+            const state = {
+                activeTab: "subs",
+                summary: null,
+                subRevenue: null,
+                selectedSchoolId: ""
+            };
+
+            const banner = root.querySelector("#sa-pay-banner");
+            const tabSubsBtn = root.querySelector("#sa-pay-tab-subs");
+            const tabFeesBtn = root.querySelector("#sa-pay-tab-fees");
+            const panelSubs = root.querySelector("#sa-pay-panel-subs");
+            const panelFees = root.querySelector("#sa-pay-panel-fees");
+            const subKpiRevenue = root.querySelector("#sa-sub-kpi-revenue");
+            const subKpiCount = root.querySelector("#sa-sub-kpi-count");
+            const subKpiSchools = root.querySelector("#sa-sub-kpi-schools");
+            const subLedgerHost = root.querySelector("#sa-sub-ledger-host");
+            const kpiCollected = root.querySelector("#sa-pay-kpi-collected");
+            const kpiPending = root.querySelector("#sa-pay-kpi-pending");
+            const kpiCount = root.querySelector("#sa-pay-kpi-count");
+            const kpiSchools = root.querySelector("#sa-pay-kpi-schools");
+            const schoolsTableHost = root.querySelector("#sa-pay-schools-table");
+            const schoolSelect = root.querySelector("#sa-pay-school-select");
+            const loadSchoolBtn = root.querySelector("#sa-pay-load-school-btn");
+            const scopedBody = root.querySelector("#sa-pay-scoped-body");
+            const refreshBtn = root.querySelector("#sa-pay-refresh");
+
+            function switchTab(tab) {
+                state.activeTab = tab;
+                const isSubs = tab === "subs";
+                panelSubs.hidden = !isSubs;
+                panelFees.hidden = isSubs;
+                tabSubsBtn.className = isSubs ? "btn btn-primary" : "btn btn-outline";
+                tabFeesBtn.className = !isSubs ? "btn btn-primary" : "btn btn-outline";
+                tabSubsBtn.setAttribute("aria-selected", String(isSubs));
+                tabFeesBtn.setAttribute("aria-selected", String(!isSubs));
+            }
+
+            async function downloadSubscriptionReceipt(paymentId, receiptNumber, btn) {
+                const orig = btn.textContent;
+                btn.disabled = true;
+                btn.textContent = "⏳ Downloading...";
+                try {
+                    const blob = await apiRequest(
+                        `/super-admin/payments/subscriptions/${encodeURIComponent(paymentId)}/receipt/pdf`,
+                        { headers: { Accept: "application/pdf, application/json" } }
+                    );
+                    if (!(blob instanceof Blob) || blob.size === 0) {
+                        throw new Error("Empty subscription receipt PDF returned.");
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `star-subscription-receipt-${receiptNumber || paymentId}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    showToast(`Subscription receipt ${receiptNumber || ""} downloaded.`, "success");
+                } catch (err) {
+                    setBanner("error", `Failed to download subscription receipt: ${err.message}`);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = orig;
+                }
+            }
+
+            async function loadSubscriptionRevenue() {
+                try {
+                    const res = await apiRequest("/super-admin/payments/subscriptions");
+                    const rev = res.data;
+                    state.subRevenue = rev;
+                    const curr = rev?.currencyCode || "UGX";
+                    subKpiRevenue.textContent = formatMoney(rev?.totalRevenueUgx, curr);
+                    subKpiCount.textContent = String(rev?.totalPaymentsCount ?? 0);
+                    subKpiSchools.textContent = String(rev?.payingSchoolsCount ?? 0);
+
+                    const rows = rev?.payments || [];
+                    if (rows.length === 0) {
+                        subLedgerHost.innerHTML = `<div class="empty-state">No school subscription payments recorded yet. Schools can pay from their <strong>Subscription &amp; Billing</strong> page.</div>`;
+                        return;
+                    }
+                    subLedgerHost.innerHTML = `
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Receipt No</th>
+                                        <th>School</th>
+                                        <th>Plan</th>
+                                        <th>Amount</th>
+                                        <th>Method</th>
+                                        <th>Payer Phone</th>
+                                        <th>Status</th>
+                                        <th>Paid Date</th>
+                                        <th>Receipt PDF</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${rows.map((p) => `
+                                        <tr>
+                                            <td><strong>${escapeHtml(p.receiptNumber)}</strong></td>
+                                            <td><strong>${escapeHtml(p.institutionName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(p.institutionCode)}</small></td>
+                                            <td>${escapeHtml(p.planName)} <small style="color:var(--text-muted);">(${escapeHtml(p.billingInterval)})</small></td>
+                                            <td><strong>${escapeHtml(formatMoney(p.amountUgx, p.currencyCode))}</strong></td>
+                                            <td><span class="badge badge-info">${escapeHtml((p.paymentMethod || "").replace(/_/g, " "))}</span></td>
+                                            <td>${escapeHtml(p.payerPhone || "-")}</td>
+                                            <td><span class="badge badge-success">${escapeHtml(p.paymentStatus)}</span></td>
+                                            <td>${escapeHtml(p.paidAt ? String(p.paidAt).slice(0, 10) : "-")}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-outline btn-sm sa-sub-receipt-btn" data-pay-id="${escapeHtml(p.id)}" data-receipt-no="${escapeHtml(p.receiptNumber)}">
+                                                    📄 Receipt PDF
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                    subLedgerHost.querySelectorAll(".sa-sub-receipt-btn").forEach((btn) => {
+                        btn.addEventListener("click", () => downloadSubscriptionReceipt(btn.dataset.payId, btn.dataset.receiptNo, btn));
+                    });
+                } catch (err) {
+                    subLedgerHost.innerHTML = `<div class="empty-state">Unable to load subscription revenue: ${escapeHtml(err.message)}</div>`;
+                }
+            }
+
+            function setBanner(type, message) {
+                banner.innerHTML = message
+                    ? `<div class="sa-alert ${escapeHtml(type)}" role="alert">${escapeHtml(message)}</div>`
+                    : "";
+            }
+
+            async function downloadScopedReceipt(institutionId, paymentId, receiptNumber, btn) {
+                const orig = btn.textContent;
+                btn.disabled = true;
+                btn.textContent = "⏳ Downloading...";
+                try {
+                    const blob = await apiRequest(
+                        `/super-admin/payments/schools/${encodeURIComponent(institutionId)}/${encodeURIComponent(paymentId)}/receipt/pdf`,
+                        { headers: { Accept: "application/pdf, application/json" } }
+                    );
+                    if (!(blob instanceof Blob) || blob.size === 0) {
+                        throw new Error("Server returned an empty receipt PDF.");
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `fee-receipt-${receiptNumber || paymentId}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    showToast(`Receipt ${receiptNumber || ""} downloaded.`, "success");
+                } catch (err) {
+                    setBanner("error", `Failed to download receipt PDF: ${err.message}`);
+                    showToast(err.message, "error");
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = orig;
+                }
+            }
+
+            async function loadSelectedSchoolPayments(schoolId) {
+                if (!schoolId) {
+                    scopedBody.innerHTML = `
+                        <div class="sa-alert warning" role="status">
+                            <strong>School Selection Required:</strong> Explicitly select a school before viewing individual payment records or downloading receipts.
+                        </div>`;
+                    return;
+                }
+                state.selectedSchoolId = schoolId;
+                schoolSelect.value = schoolId;
+                scopedBody.innerHTML = `<div class="empty-state">Loading payments for selected school...</div>`;
+                setBanner("", "");
+
+                try {
+                    const res = await apiRequest(`/super-admin/payments/schools/${encodeURIComponent(schoolId)}`);
+                    const data = res.data;
+                    const payments = data?.payments || [];
+
+                    if (payments.length === 0) {
+                        scopedBody.innerHTML = `
+                            <div style="margin-bottom:10px;font-weight:700;color:var(--royal-blue-900);">
+                                Selected School: ${escapeHtml(data.institutionName)} (${escapeHtml(data.institutionCode)})
+                            </div>
+                            <div class="empty-state">No fee payments recorded for ${escapeHtml(data.institutionName)} yet.</div>`;
+                        return;
+                    }
+
+                    scopedBody.innerHTML = `
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                            <div>
+                                <strong style="color:var(--royal-blue-900);">${escapeHtml(data.institutionName)} (${escapeHtml(data.institutionCode)})</strong>
+                                <span style="margin-left:8px;font-size:0.85rem;color:var(--text-muted);">
+                                    Collected: <strong>${escapeHtml(formatMoney(data.totalCollected, data.currencyCode))}</strong> &bull;
+                                    Pending: <strong>${escapeHtml(formatMoney(data.totalPending, data.currencyCode))}</strong>
+                                </span>
+                            </div>
+                            <span class="badge badge-success">${payments.length} payment${payments.length === 1 ? "" : "s"}</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Receipt No.</th>
+                                        <th>Student</th>
+                                        <th>Invoice</th>
+                                        <th>Amount Paid</th>
+                                        <th>Method / Ref</th>
+                                        <th>Status</th>
+                                        <th>Date</th>
+                                        <th>Receipt PDF</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${payments.map((p) => `
+                                        <tr>
+                                            <td><strong>${escapeHtml(p.receiptNumber)}</strong></td>
+                                            <td>${escapeHtml(p.studentName)}<br><small style="color:var(--text-muted);">${escapeHtml(p.admissionNumber)}</small></td>
+                                            <td>${escapeHtml(p.invoiceNumber)}<br><small style="color:var(--text-muted);">${escapeHtml(p.feeCategory)}</small></td>
+                                            <td><strong>${escapeHtml(formatMoney(p.amountPaid, p.currencyCode))}</strong></td>
+                                            <td>${escapeHtml(p.paymentMethod)}${p.providerReference ? `<br><small style="color:var(--text-muted);">${escapeHtml(p.providerReference)}</small>` : ""}</td>
+                                            <td><span class="badge badge-success">${escapeHtml(p.paymentStatus || "COMPLETED")}</span></td>
+                                            <td>${escapeHtml(p.paymentDate || "-")}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-primary btn-sm sa-pay-rcpt-btn" data-school-id="${escapeHtml(p.institutionId)}" data-payment-id="${escapeHtml(p.paymentId)}" data-receipt-no="${escapeHtml(p.receiptNumber)}">📄 PDF</button>
+                                            </td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+
+                    scopedBody.querySelectorAll(".sa-pay-rcpt-btn").forEach((btn) => {
+                        btn.addEventListener("click", () =>
+                            downloadScopedReceipt(btn.dataset.schoolId, btn.dataset.paymentId, btn.dataset.receiptNo, btn)
+                        );
+                    });
+                } catch (err) {
+                    setBanner("error", `Failed to load school payments: ${err.message}`);
+                    scopedBody.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
+                }
+            }
+
+            async function loadSummary() {
+                setBanner("", "");
+                refreshBtn.disabled = true;
+                try {
+                    const res = await apiRequest("/super-admin/payments/summary");
+                    const summary = res.data;
+                    state.summary = summary;
+                    const curr = summary?.currencyCode || "UGX";
+
+                    kpiCollected.textContent = formatMoney(summary?.totalCollected, curr);
+                    kpiPending.textContent = formatMoney(summary?.totalPending, curr);
+                    kpiCount.textContent = String(summary?.totalPaymentsCount ?? 0);
+                    kpiSchools.textContent = String(summary?.totalSchools ?? 0);
+
+                    const schools = summary?.schools || [];
+                    schoolSelect.innerHTML = `<option value="">-- Explicitly select a school to act --</option>` +
+                        schools.map((s) => `<option value="${escapeHtml(s.institutionId)}" ${s.institutionId === state.selectedSchoolId ? "selected" : ""}>${escapeHtml(s.institutionName)} (${escapeHtml(s.institutionCode)})</option>`).join("");
+
+                    if (schools.length === 0) {
+                        schoolsTableHost.innerHTML = `<div class="empty-state">No registered schools found yet.</div>`;
+                        return;
+                    }
+
+                    schoolsTableHost.innerHTML = `
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>School</th>
+                                        <th>Status</th>
+                                        <th>Total Billed</th>
+                                        <th>Total Collected</th>
+                                        <th>Pending Balance</th>
+                                        <th>Payments</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${schools.map((s) => `
+                                        <tr>
+                                            <td><strong>${escapeHtml(s.institutionName)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(s.institutionCode)}</small></td>
+                                            <td>${institutionStatusBadge(s.status)}</td>
+                                            <td>${escapeHtml(formatMoney(s.totalBilled, s.currencyCode))}</td>
+                                            <td><strong>${escapeHtml(formatMoney(s.totalCollected, s.currencyCode))}</strong></td>
+                                            <td>${escapeHtml(formatMoney(s.totalPending, s.currencyCode))}</td>
+                                            <td>${s.paymentCount}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-outline btn-sm sa-select-school-pay-btn" data-school-id="${escapeHtml(s.institutionId)}">Select School →</button>
+                                            </td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+
+                    schoolsTableHost.querySelectorAll(".sa-select-school-pay-btn").forEach((btn) => {
+                        btn.addEventListener("click", () => {
+                            loadSelectedSchoolPayments(btn.dataset.schoolId);
+                            root.querySelector("#sa-pay-scoped-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        });
+                    });
+
+                    if (state.selectedSchoolId) {
+                        await loadSelectedSchoolPayments(state.selectedSchoolId);
+                    }
+                } catch (err) {
+                    setBanner("error", `Unable to load platform payment summary: ${err.message}`);
+                    schoolsTableHost.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
+                } finally {
+                    refreshBtn.disabled = false;
+                }
+            }
+
+            tabSubsBtn.addEventListener("click", () => switchTab("subs"));
+            tabFeesBtn.addEventListener("click", () => switchTab("fees"));
+            loadSchoolBtn.addEventListener("click", () => {
+                if (!schoolSelect.value) {
+                    setBanner("warning", "Please explicitly select a school before viewing or acting on school payments.");
+                    return;
+                }
+                loadSelectedSchoolPayments(schoolSelect.value);
+            });
+            refreshBtn.addEventListener("click", async () => {
+                await Promise.all([loadSubscriptionRevenue(), loadSummary()]);
+            });
+
+            switchTab("subs");
+            loadSubscriptionRevenue();
+            loadSummary();
+        }
     };
 }

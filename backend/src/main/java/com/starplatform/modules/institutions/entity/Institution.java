@@ -30,6 +30,9 @@ public class Institution extends BaseAuditEntity {
     @Column(name = "institution_name", nullable = false, length = 255)
     private String institutionName;
 
+    @Column(name = "short_name", length = 80)
+    private String shortName;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "institution_type", nullable = false, length = 50)
     private InstitutionType institutionType;
@@ -65,6 +68,15 @@ public class Institution extends BaseAuditEntity {
     @Column(name = "logo_key", columnDefinition = "TEXT")
     private String logoKey;
 
+    @Column(name = "primary_color", nullable = false, length = 7)
+    private String primaryColor = "#0d47a1";
+
+    @Column(name = "secondary_color", nullable = false, length = 7)
+    private String secondaryColor = "#d50000";
+
+    @Column(name = "login_accent_color", nullable = false, length = 7)
+    private String loginAccentColor = "#041d4d";
+
     @Column(name = "timezone", nullable = false, length = 60)
     private String timezone = "Africa/Kampala";
 
@@ -77,6 +89,9 @@ public class Institution extends BaseAuditEntity {
 
     public String getInstitutionName() { return institutionName; }
     public void setInstitutionName(String institutionName) { this.institutionName = institutionName; }
+
+    public String getShortName() { return shortName; }
+    public void setShortName(String shortName) { this.shortName = shortName; }
 
     public InstitutionType getInstitutionType() { return institutionType; }
     public void setInstitutionType(InstitutionType institutionType) { this.institutionType = institutionType; }
@@ -110,6 +125,15 @@ public class Institution extends BaseAuditEntity {
 
     public String getLogoKey() { return logoKey; }
     public void setLogoKey(String logoKey) { this.logoKey = logoKey; }
+
+    public String getPrimaryColor() { return primaryColor; }
+    public void setPrimaryColor(String primaryColor) { this.primaryColor = primaryColor; }
+
+    public String getSecondaryColor() { return secondaryColor; }
+    public void setSecondaryColor(String secondaryColor) { this.secondaryColor = secondaryColor; }
+
+    public String getLoginAccentColor() { return loginAccentColor; }
+    public void setLoginAccentColor(String loginAccentColor) { this.loginAccentColor = loginAccentColor; }
 
     public String getTimezone() { return timezone; }
     public void setTimezone(String timezone) { this.timezone = timezone; }

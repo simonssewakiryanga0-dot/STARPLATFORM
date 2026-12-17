@@ -160,13 +160,17 @@ public class StarDesktopApp extends Application {
         }
 
         this.superAdminViews = "SUPER_ADMIN".equals(primaryRole)
-                ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
+                ? new SuperAdminPaneFactory(apiClient, this::navigate)
+                : null;
         this.teacherViews = "TEACHER".equals(primaryRole)
-                ? new TeacherPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new TeacherPortalPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
         this.studentViews = "STUDENT".equals(primaryRole)
-                ? new StudentPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new StudentPortalPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
         this.schoolAdminViews = ("SCHOOL_ADMIN".equals(primaryRole) || "ACCOUNTANT".equals(primaryRole))
-                ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
 
         BorderPane appRoot = new BorderPane();
         appRoot.getStyleClass().add("app-root");
@@ -197,6 +201,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "sa-dashboard";
             case "TEACHER" -> "tea-overview";
             case "STUDENT" -> "stu-overview";
+            case "PARENT" -> "par-overview";
             default -> "sch-dashboard";
         };
         navigate(defaultRoute);
@@ -222,6 +227,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "SUPER ADMIN MENU";
             case "TEACHER" -> "TEACHER PORTAL";
             case "STUDENT" -> "STUDENT PORTAL";
+            case "PARENT" -> "PARENT PORTAL";
             default -> schoolName.toUpperCase(Locale.ROOT);
         };
         Label sectionLbl = new Label(sectionHeader);
@@ -235,6 +241,7 @@ public class StarDesktopApp extends Application {
                     new NavItem("sa-schools", "🏫   Schools"),
                     new NavItem("sa-add-school", "➕   Add School"),
                     new NavItem("sa-subscriptions", "💎   Subscriptions"),
+                    new NavItem("sa-payments", "💳   Platform Payments"),
                     new NavItem("sa-audit", "🛡️   Audit Logs"),
                     new NavItem("sa-support", "🎧   Help & Support"));
             case "TEACHER" -> List.of(
@@ -247,6 +254,8 @@ public class StarDesktopApp extends Application {
                     new NavItem("stu-attendance", "📋   Attendance"),
                     new NavItem("stu-finance", "💰   Fees & Receipts"),
                     new NavItem("stu-library", "📖   Library"));
+            case "PARENT" -> List.of(
+                    new NavItem("par-overview", "🏠   My Children & Fees"));
             default -> List.of(
                     new NavItem("sch-dashboard", "🏠   Dashboard"),
                     new NavItem("sch-students", "🎓   Students"),
@@ -254,6 +263,7 @@ public class StarDesktopApp extends Application {
                     new NavItem("sch-classes", "🏛️   Classes"),
                     new NavItem("sch-subjects", "📚   Subjects"),
                     new NavItem("sch-finance", "💰   Finance (UGX)"),
+                    new NavItem("sch-billing", "👑   Subscription & Billing"),
                     new NavItem("sch-library", "📖   Library"),
                     new NavItem("sch-support", "📢   Notices & Support"));
         };
@@ -314,6 +324,7 @@ public class StarDesktopApp extends Application {
             String subText = switch (role) {
                 case "TEACHER" -> "Teacher Self-Service Workspace • Isolated Tenant";
                 case "STUDENT" -> "Student Academic Portal • Isolated Tenant";
+                case "PARENT" -> "Parent & Guardian Portal • Isolated Tenant";
                 default -> "School Management Workspace • Isolated Tenant";
             };
             Label sub = new Label(subText);
@@ -332,6 +343,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "👑  Super Admin";
             case "TEACHER" -> "👨‍🏫  Teacher Portal";
             case "STUDENT" -> "🎓  Student Portal";
+            case "PARENT" -> "👨‍👩‍👧  Parent Portal";
             case "ACCOUNTANT" -> "💼  Accountant";
             default -> "🏫  School Admin";
         };
@@ -385,6 +397,7 @@ public class StarDesktopApp extends Application {
                 case "sa-schools" -> superAdminViews.buildSchoolsDirectory();
                 case "sa-add-school" -> superAdminViews.buildAddSchoolForm();
                 case "sa-subscriptions" -> superAdminViews.buildSubscriptionsView();
+                case "sa-payments" -> superAdminViews.buildPlatformPaymentsView();
                 case "sa-audit" -> superAdminViews.buildAuditLogsView();
                 case "sa-support" -> superAdminViews.buildSupportTicketsView();
                 default -> superAdminViews.buildDashboard();
@@ -403,6 +416,8 @@ public class StarDesktopApp extends Application {
                 case "stu-library" -> studentViews.buildLibraryView();
                 default -> studentViews.buildOverview();
             };
+        } else if ("PARENT".equals(primaryRole)) {
+            view = buildParentOverviewPane();
         } else {
             view = switch (route) {
                 case "sch-students" -> schoolAdminViews.buildStudentsView();
@@ -410,6 +425,7 @@ public class StarDesktopApp extends Application {
                 case "sch-classes" -> schoolAdminViews.buildClassesView();
                 case "sch-subjects" -> schoolAdminViews.buildSubjectsView();
                 case "sch-finance" -> schoolAdminViews.buildFinanceView();
+                case "sch-billing" -> schoolAdminViews.buildBillingView();
                 case "sch-library" -> schoolAdminViews.buildLibraryView();
                 case "sch-support" -> schoolAdminViews.buildSupportView();
                 default -> schoolAdminViews.buildDashboard();
@@ -420,6 +436,90 @@ public class StarDesktopApp extends Application {
         wrapper.setPadding(new Insets(2, 8, 18, 2));
         contentScroll.setContent(wrapper);
         contentScroll.setVvalue(0);
+    }
+
+    private Node buildParentOverviewPane() {
+        VBox container = new VBox(14);
+        container.getChildren().add(UiComponents.loadingBox("Loading Parent Portal from /api/v1/portal/parent/me..."));
+        UiComponents.runAsync(apiClient::getParentPortalOverview, data -> {
+            container.getChildren().clear();
+            String schoolName = UiComponents.firstText(data.path("school"), "name", "institutionName");
+            List<JsonNode> children = UiComponents.extractList(data.path("children"));
+            String rawCurrency = UiComponents.firstText(data, "currencyCode");
+            final String currency = "-".equals(rawCurrency) ? "UGX" : rawCurrency;
+
+            container.getChildren().add(UiComponents.welcomeBanner(
+                    "👨‍👩‍👧",
+                    "Parent Portal — " + schoolName,
+                    "View your linked children, academic results, UGX fee invoices, and download official PDF report cards."
+            ));
+
+            HBox kpis = new HBox(12,
+                    UiComponents.glossyKpiCard("🎓", String.valueOf(children.size()), "Linked Children", null, "kpi-blue", null),
+                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(data.path("totalBalance"), currency), "Outstanding Fees", null, "kpi-red", null),
+                    UiComponents.glossyKpiCard("✅", UiComponents.formatMoney(data.path("totalPaid"), currency), "Total Paid", null, "kpi-blue", null)
+            );
+            container.getChildren().add(kpis);
+
+            var childrenTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Admission No", n -> UiComponents.firstText(n.path("student"), "admissionNumber"), 130),
+                    new UiComponents.ColumnSpec("Student Name", n -> {
+                        JsonNode st = n.path("student");
+                        return (UiComponents.firstText(st, "firstName") + " " + UiComponents.firstText(st, "lastName")).trim();
+                    }, 180),
+                    new UiComponents.ColumnSpec("Class", n -> UiComponents.firstText(n, "activeClassName", "className"), 130),
+                    new UiComponents.ColumnSpec("Relationship", n -> UiComponents.firstText(n, "relationship"), 110),
+                    new UiComponents.ColumnSpec("Balance", n -> UiComponents.formatMoney(n.path("totalBalance"), currency), 120),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n.path("student"), "status"), 100)
+            ), children, "No linked children found for this parent account yet.");
+
+            Button dlReportBtn = new Button("📄 Download Selected Child Report Card PDF");
+            dlReportBtn.getStyleClass().add("btn-primary");
+            dlReportBtn.setOnAction(e -> {
+                JsonNode selected = childrenTable.getSelectionModel().getSelectedItem();
+                if (selected == null && !children.isEmpty()) selected = children.get(0);
+                if (selected == null) {
+                    UiComponents.showInfo("No Child Selected", "No linked child is available for report card download.");
+                    return;
+                }
+                String studentId = UiComponents.firstText(selected.path("student"), "id");
+                if ("-".equals(studentId)) {
+                    studentId = UiComponents.firstText(selected, "studentId", "id");
+                }
+                final String targetId = studentId;
+                dlReportBtn.setDisable(true);
+                UiComponents.runAsync(() -> apiClient.downloadParentReportCardPdf(targetId), doc -> {
+                    dlReportBtn.setDisable(false);
+                    UiComponents.savePdfWithChooser(primaryStage, doc.bytes(), doc.filename());
+                }, err -> {
+                    dlReportBtn.setDisable(false);
+                    UiComponents.showError("Report Card Unavailable", err.getMessage());
+                });
+            });
+
+            container.getChildren().add(UiComponents.glassCard("Linked Children", childrenTable, dlReportBtn));
+
+            List<JsonNode> invoices = new java.util.ArrayList<>();
+            for (JsonNode child : children) {
+                invoices.addAll(UiComponents.extractList(child.path("invoices")));
+            }
+            final String cur = currency;
+            var invTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Invoice #", n -> UiComponents.firstText(n, "invoiceNumber"), 130),
+                    new UiComponents.ColumnSpec("Fee Category", n -> UiComponents.firstText(n, "feeCategory"), 150),
+                    new UiComponents.ColumnSpec("Total", n -> UiComponents.formatMoney(n.path("totalAmount"), cur), 120),
+                    new UiComponents.ColumnSpec("Paid", n -> UiComponents.formatMoney(n.path("amountPaid"), cur), 120),
+                    new UiComponents.ColumnSpec("Balance", n -> UiComponents.formatMoney(n.path("balance"), cur), 120),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100)
+            ), invoices, "No fee invoices recorded yet.");
+            container.getChildren().add(UiComponents.glassCard("UGX Fee Invoices", invTable));
+        }, err -> {
+            container.getChildren().clear();
+            Label errorLbl = new Label("Failed to load Parent Portal: " + err.getMessage());
+            errorLbl.getStyleClass().add("error-label");
+            container.getChildren().add(UiComponents.glassCard("Parent Portal", errorLbl));
+        });
+        return container;
     }
 
     private void attachStylesheet(Scene scene) {
