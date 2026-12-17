@@ -1,6 +1,7 @@
 import { apiRequest } from "../core/apiClient.js";
 import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
+import { startGatewayCheckout } from "../components/gatewayCheckoutModal.js";
 
 const METHOD_LABELS = {
     MTN_MOMO: "MTN Mobile Money",
@@ -108,6 +109,9 @@ export async function renderSchoolBillingView() {
                             <button type="submit" class="btn btn-success" id="sc-bill-submit-btn" style="width:100%;">
                                 💳 Pay Subscription Now
                             </button>
+                            <button type="button" class="btn btn-primary" id="sc-bill-gateway-btn" style="width:100%;margin-top:8px;">
+                                🌐 Pay via Flutterwave / Mobile Money Gateway
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -146,6 +150,7 @@ export async function renderSchoolBillingView() {
             const notesInput = root.querySelector("#sc-bill-notes");
             const form = root.querySelector("#sc-bill-checkout-form");
             const submitBtn = root.querySelector("#sc-bill-submit-btn");
+            const gatewayBtn = root.querySelector("#sc-bill-gateway-btn");
             const refreshBtn = root.querySelector("#sc-bill-refresh");
 
             function setBanner(type, message) {
@@ -386,6 +391,35 @@ export async function renderSchoolBillingView() {
                 } finally {
                     submitBtn.disabled = false;
                     submitBtn.textContent = "💳 Pay Subscription Now";
+                }
+            });
+
+            gatewayBtn?.addEventListener("click", async () => {
+                setBanner("", "");
+                const planCode = planSelect.value;
+                const billingPeriods = parseInt(periodsInput.value || "1", 10);
+                if (!planCode) {
+                    setBanner("warning", "Please select a paid STAR PLATFORM subscription plan first.");
+                    return;
+                }
+                gatewayBtn.disabled = true;
+                try {
+                    await startGatewayCheckout({
+                        paymentScope: "SUBSCRIPTION",
+                        planCode,
+                        billingPeriods,
+                        paymentMethod: methodSelect.value,
+                        payerPhone: phoneInput.value.trim() || null,
+                        notes: notesInput.value.trim() || null,
+                        onSettled: async () => {
+                            await loadBilling();
+                        }
+                    });
+                } catch (err) {
+                    setBanner("error", `Gateway checkout failed: ${err.message}`);
+                    showToast(err.message, "error");
+                } finally {
+                    gatewayBtn.disabled = false;
                 }
             });
 

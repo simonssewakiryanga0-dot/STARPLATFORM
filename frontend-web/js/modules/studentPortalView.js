@@ -5,6 +5,7 @@ import { showToast } from "../components/toast.js";
 import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
 import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
 import { renderChangePasswordCard, bindChangePasswordForm } from "../components/changePasswordCard.js";
+import { startGatewayCheckout } from "../components/gatewayCheckoutModal.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -303,6 +304,9 @@ export async function renderStudentPortal(initialTab = "overview") {
                                 <button type="submit" class="btn btn-success" id="sp-pay-submit-btn" style="width:100%;">
                                     💳 Pay Fees Now
                                 </button>
+                                <button type="button" class="btn btn-primary" id="sp-pay-gateway-btn" style="width:100%;margin-top:8px;">
+                                    🌐 Pay via Flutterwave / Mobile Money
+                                </button>
                             </form>
                         </div>
                     </div>
@@ -410,6 +414,7 @@ function initStudentPortalController(root, initialTab) {
     const payPhoneInput = root.querySelector("#sp-pay-phone");
     const payNotesInput = root.querySelector("#sp-pay-notes");
     const paySubmitBtn = root.querySelector("#sp-pay-submit-btn");
+    const payGatewayBtn = root.querySelector("#sp-pay-gateway-btn");
 
     function createStudentIdempotencyKey() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -960,6 +965,37 @@ function initStudentPortalController(root, initialTab) {
             } finally {
                 paySubmitBtn.disabled = false;
                 paySubmitBtn.textContent = "💳 Pay Fees Now";
+            }
+        });
+    }
+
+    if (payGatewayBtn) {
+        payGatewayBtn.addEventListener("click", async () => {
+            payFormMsg.innerHTML = "";
+            const invoiceId = payInvSelect.value;
+            const amount = Number(payAmountInput.value || 0);
+            if (!invoiceId || !Number.isFinite(amount) || amount < 1) {
+                payFormMsg.innerHTML = `<div class="sa-alert warning">Select an unpaid invoice and enter a valid UGX amount.</div>`;
+                return;
+            }
+            payGatewayBtn.disabled = true;
+            try {
+                await startGatewayCheckout({
+                    paymentScope: "STUDENT_FEE",
+                    invoiceId,
+                    amount,
+                    paymentMethod: payMethodSelect.value,
+                    payerPhone: payPhoneInput.value.trim() || null,
+                    notes: payNotesInput.value.trim() || null,
+                    onSettled: async () => {
+                        await loadOverview();
+                    }
+                });
+            } catch (err) {
+                payFormMsg.innerHTML = `<div class="sa-alert error">${escapeHtml(err.message)}</div>`;
+                showToast(err.message, "error");
+            } finally {
+                payGatewayBtn.disabled = false;
             }
         });
     }

@@ -881,6 +881,78 @@ export async function submitParentPayment(
   });
 }
 
+export interface GatewayPaymentIntentDto {
+  id: string;
+  institutionId: string;
+  paymentScope: "STUDENT_FEE" | "SUBSCRIPTION";
+  payerRole: "SCHOOL_ADMIN" | "PARENT" | "STUDENT";
+  studentId: string | null;
+  invoiceId: string | null;
+  subscriptionPlanId: string | null;
+  billingPeriods: number;
+  provider: "SANDBOX" | "FLUTTERWAVE";
+  paymentMethod: string;
+  txRef: string;
+  amountUgx: number;
+  currencyCode: string;
+  payerPhone: string | null;
+  subaccountId: string | null;
+  platformFeePercent: number;
+  status: "PENDING" | "COMPLETED" | "FAILED" | "CANCELLED" | "EXPIRED";
+  checkoutUrl: string | null;
+  providerTxId: string | null;
+  providerFlwRef: string | null;
+  failureReason: string | null;
+  settledStudentPaymentId: string | null;
+  settledSubscriptionPaymentId: string | null;
+  instructions: string | null;
+  idempotentReplay: boolean;
+  webhookVerifiedAt: string | null;
+  createdAt: string;
+}
+
+export async function initiateGatewayPayment(
+  accessToken: string,
+  payload: {
+    paymentScope: "STUDENT_FEE" | "SUBSCRIPTION";
+    studentId?: string | null;
+    invoiceId?: string | null;
+    planCode?: string | null;
+    billingPeriods?: number;
+    amount?: number | null;
+    paymentMethod: string;
+    payerPhone?: string | null;
+    idempotencyKey: string;
+    notes?: string | null;
+  }
+): Promise<GatewayPaymentIntentDto> {
+  return apiRequest<GatewayPaymentIntentDto>("/payments/gateway/initiate", {
+    method: "POST",
+    token: accessToken,
+    body: payload,
+  });
+}
+
+export async function verifyGatewayPayment(
+  accessToken: string,
+  intentId: string
+): Promise<GatewayPaymentIntentDto> {
+  return apiRequest<GatewayPaymentIntentDto>(
+    `/payments/gateway/intents/${encodeURIComponent(intentId)}/verify`,
+    { method: "POST", token: accessToken }
+  );
+}
+
+export async function confirmSandboxGatewayPayment(
+  accessToken: string,
+  intentId: string
+): Promise<GatewayPaymentIntentDto> {
+  return apiRequest<GatewayPaymentIntentDto>(
+    `/payments/gateway/intents/${encodeURIComponent(intentId)}/sandbox-confirm`,
+    { method: "POST", token: accessToken }
+  );
+}
+
 export interface DownloadedPdf {
   uri: string;
   filename: string;

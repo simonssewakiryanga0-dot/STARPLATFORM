@@ -210,6 +210,33 @@ class StarApiClientTest {
                 {"success":true,"data":{"totalRevenueUgx":900000,"totalPaymentsCount":2,"payingSchoolsCount":2,"currencyCode":"UGX","payments":[]}}
                 """));
 
+        server.createContext("/api/v1/super-admin/payments/schools/", exchange -> {
+            lastMethod.set(exchange.getRequestMethod());
+            respond(exchange, 200, """
+                    {"success":true,"data":{"institutionId":"inst-1","institutionCode":"KSA","institutionName":"Kampala Star Academy","flutterwaveSubaccountId":"RS_KSA_001","settlementBankName":"Stanbic Bank Uganda","settlementAccountMasked":"****4321","platformFeePercent":1.5,"configured":true}}
+                    """);
+        });
+
+        server.createContext("/api/v1/payments/gateway", exchange -> {
+            lastMethod.set(exchange.getRequestMethod());
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/config")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"activeProvider":"SANDBOX","flutterwaveConfigured":false,"sandboxMode":true,"currencyCode":"UGX","supportedMethods":["MTN_MOMO","AIRTEL_MONEY","CARD","BANK_TRANSFER"]}}
+                        """);
+            } else if (path.endsWith("/initiate")) {
+                respond(exchange, 201, """
+                        {"success":true,"data":{"id":"int-1","paymentScope":"SUBSCRIPTION","provider":"SANDBOX","txRef":"STAR-SUB-2026-TEST","amountUgx":450000,"currencyCode":"UGX","status":"PENDING"}}
+                        """);
+            } else if (path.endsWith("/verify") || path.endsWith("/sandbox-confirm")) {
+                respond(exchange, 200, """
+                        {"success":true,"data":{"id":"int-1","paymentScope":"SUBSCRIPTION","provider":"SANDBOX","txRef":"STAR-SUB-2026-TEST","amountUgx":450000,"currencyCode":"UGX","status":"COMPLETED","settledSubscriptionPaymentId":"subp-1"}}
+                        """);
+            } else {
+                respond(exchange, 404, "{\"success\":false,\"message\":\"Not found\"}");
+            }
+        });
+
         server.createContext("/api/v1/auth/change-password", exchange -> {
             lastAuthHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
             lastMethod.set(exchange.getRequestMethod());
@@ -377,6 +404,45 @@ class StarApiClientTest {
         client.changeOwnPassword("TempPass#2026", "NewStrongPass#2026!");
         assertEquals("POST", lastMethod.get());
         assertEquals("Bearer jwt-test-123", lastAuthHeader.get());
+    }
+
+    @Test
+    void supportsOptionCFlutterwaveGatewayAndSchoolPayoutSubaccountEndpoints() throws Exception {
+        client.login("superadmin@starplatform.ug", "StrongPass#2026");
+
+        JsonNode cfg = client.getPaymentGatewayConfig();
+        assertEquals("SANDBOX", cfg.path("activeProvider").asText());
+        assertTrue(cfg.path("sandboxMode").asBoolean());
+
+        JsonNode initiated = client.initiateGatewayPayment(Map.of(
+                "paymentScope", "SUBSCRIPTION",
+                "planCode", "PRO_TERMLY",
+                "billingPeriods", 1,
+                "paymentMethod", "MTN_MOMO",
+                "idempotencyKey", "dsk-gw-1"
+        ));
+        assertEquals("PENDING", initiated.path("status").asText());
+        assertEquals("STAR-SUB-2026-TEST", initiated.path("txRef").asText());
+
+        JsonNode confirmed = client.confirmSandboxGatewayPayment("int-1");
+        assertEquals("COMPLETED", confirmed.path("status").asText());
+        assertEquals("subp-1", confirmed.path("settledSubscriptionPaymentId").asText());
+
+        JsonNode verified = client.verifyGatewayPayment("int-1");
+        assertEquals("COMPLETED", verified.path("status").asText());
+
+        JsonNode payout = client.getSchoolPayoutConfig("inst-1");
+        assertEquals("RS_KSA_001", payout.path("flutterwaveSubaccountId").asText());
+        assertTrue(payout.path("configured").asBoolean());
+
+        JsonNode updatedPayout = client.updateSchoolPayoutConfig("inst-1", Map.of(
+                "flutterwaveSubaccountId", "RS_KSA_001",
+                "settlementBankName", "Stanbic Bank Uganda",
+                "settlementAccountMasked", "****4321",
+                "platformFeePercent", 1.5
+        ));
+        assertEquals("PATCH", lastMethod.get());
+        assertEquals("RS_KSA_001", updatedPayout.path("flutterwaveSubaccountId").asText());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {
