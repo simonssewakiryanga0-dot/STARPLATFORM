@@ -90,6 +90,7 @@ public class StarApiClient {
         boolean hasSchoolAdmin = false;
         boolean hasTeacher = false;
         boolean hasAccountant = false;
+        boolean hasParent = false;
         if (rolesNode.isArray()) {
             for (JsonNode r : rolesNode) {
                 String role = r.asText("").trim().toUpperCase(java.util.Locale.ROOT);
@@ -103,12 +104,16 @@ public class StarApiClient {
                     hasTeacher = true;
                 } else if ("ACCOUNTANT".equals(role) || "ROLE_ACCOUNTANT".equals(role)) {
                     hasAccountant = true;
+                } else if ("PARENT".equals(role) || "ROLE_PARENT".equals(role)
+                        || "GUARDIAN".equals(role) || "ROLE_GUARDIAN".equals(role)) {
+                    hasParent = true;
                 }
             }
         }
         if (hasSchoolAdmin) return "SCHOOL_ADMIN";
         if (hasTeacher) return "TEACHER";
         if (hasAccountant) return "ACCOUNTANT";
+        if (hasParent) return "PARENT";
         return "STUDENT";
     }
 
@@ -309,6 +314,22 @@ public class StarApiClient {
 
     public PdfDocument downloadOwnPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
         return getPdf("/portal/student/me/finance/payments/" + paymentId + "/receipt/pdf",
+                "star-receipt-" + paymentId + ".pdf");
+    }
+
+    // ─── Parent Self-Service Portal (/api/v1/portal/parent/me) ────────────────
+
+    public JsonNode getParentPortalOverview() throws IOException, InterruptedException {
+        return get("/portal/parent/me", true).path("data");
+    }
+
+    public PdfDocument downloadParentReportCardPdf(String studentId) throws IOException, InterruptedException {
+        return getPdf("/portal/parent/me/children/" + studentId + "/report-card/pdf",
+                "star-report-card-" + studentId + ".pdf");
+    }
+
+    public PdfDocument downloadParentPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
+        return getPdf("/portal/parent/me/finance/payments/" + paymentId + "/receipt/pdf",
                 "star-receipt-" + paymentId + ".pdf");
     }
 

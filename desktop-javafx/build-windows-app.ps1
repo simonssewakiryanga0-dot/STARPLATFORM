@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
 Builds the native Windows desktop application (STAR PLATFORM.exe) and optional
 single-file Windows Setup Installer (STAR PLATFORM-1.0.0.exe) with embedded

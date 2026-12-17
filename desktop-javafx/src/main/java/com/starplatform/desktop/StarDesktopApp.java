@@ -17,15 +17,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 
 import java.time.LocalDate;
@@ -63,7 +60,6 @@ public class StarDesktopApp extends Application {
     public void start(Stage stage) {
         this.primaryStage = stage;
         stage.setTitle("STAR PLATFORM — Learn • Manage • Excel");
-        UiComponents.applyAppIcon(stage);
         stage.setMinWidth(1020);
         stage.setMinHeight(680);
         showLoginScene();
@@ -164,13 +160,17 @@ public class StarDesktopApp extends Application {
         }
 
         this.superAdminViews = "SUPER_ADMIN".equals(primaryRole)
-                ? new SuperAdminPaneFactory(apiClient, this::navigate) : null;
+                ? new SuperAdminPaneFactory(apiClient, this::navigate)
+                : null;
         this.teacherViews = "TEACHER".equals(primaryRole)
-                ? new TeacherPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new TeacherPortalPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
         this.studentViews = "STUDENT".equals(primaryRole)
-                ? new StudentPortalPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new StudentPortalPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
         this.schoolAdminViews = ("SCHOOL_ADMIN".equals(primaryRole) || "ACCOUNTANT".equals(primaryRole))
-                ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate) : null;
+                ? new SchoolAdminPaneFactory(apiClient, schoolName, this::navigate)
+                : null;
 
         BorderPane appRoot = new BorderPane();
         appRoot.getStyleClass().add("app-root");
@@ -201,6 +201,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "sa-dashboard";
             case "TEACHER" -> "tea-overview";
             case "STUDENT" -> "stu-overview";
+            case "PARENT" -> "par-overview";
             default -> "sch-dashboard";
         };
         navigate(defaultRoute);
@@ -226,6 +227,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "SUPER ADMIN MENU";
             case "TEACHER" -> "TEACHER PORTAL";
             case "STUDENT" -> "STUDENT PORTAL";
+            case "PARENT" -> "PARENT PORTAL";
             default -> schoolName.toUpperCase(Locale.ROOT);
         };
         Label sectionLbl = new Label(sectionHeader);
@@ -251,6 +253,8 @@ public class StarDesktopApp extends Application {
                     new NavItem("stu-attendance", "📋   Attendance"),
                     new NavItem("stu-finance", "💰   Fees & Receipts"),
                     new NavItem("stu-library", "📖   Library"));
+            case "PARENT" -> List.of(
+                    new NavItem("par-overview", "🏠   My Children & Fees"));
             default -> List.of(
                     new NavItem("sch-dashboard", "🏠   Dashboard"),
                     new NavItem("sch-students", "🎓   Students"),
@@ -277,7 +281,12 @@ public class StarDesktopApp extends Application {
         Button logoutBtn = new Button("🚪   Logout");
         logoutBtn.getStyleClass().add("btn-danger");
         logoutBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setOnAction(e -> confirmAndLogout());
+        logoutBtn.setOnAction(e -> {
+            UiComponents.runAsync(() -> {
+                apiClient.logout();
+                return true;
+            }, ok -> showLoginScene(), err -> showLoginScene());
+        });
 
         Region stripeWhite = new Region();
         stripeWhite.getStyleClass().add("sidebar-stripe-white");
@@ -313,6 +322,7 @@ public class StarDesktopApp extends Application {
             String subText = switch (role) {
                 case "TEACHER" -> "Teacher Self-Service Workspace • Isolated Tenant";
                 case "STUDENT" -> "Student Academic Portal • Isolated Tenant";
+                case "PARENT" -> "Parent & Guardian Portal • Isolated Tenant";
                 default -> "School Management Workspace • Isolated Tenant";
             };
             Label sub = new Label(subText);
@@ -331,6 +341,7 @@ public class StarDesktopApp extends Application {
             case "SUPER_ADMIN" -> "👑  Super Admin";
             case "TEACHER" -> "👨‍🏫  Teacher Portal";
             case "STUDENT" -> "🎓  Student Portal";
+            case "PARENT" -> "👨‍👩‍👧  Parent Portal";
             case "ACCOUNTANT" -> "💼  Accountant";
             default -> "🏫  School Admin";
         };
@@ -350,38 +361,17 @@ public class StarDesktopApp extends Application {
                 navigate(activeRoute);
         });
 
-        HBox userPill = new HBox(8);
+        Label userNameLbl = new Label("👤 " + fullName);
+        userNameLbl.getStyleClass().add("user-pill-name");
+        HBox userPill = new HBox(userNameLbl);
         userPill.setAlignment(Pos.CENTER);
         userPill.getStyleClass().add("user-pill");
-        if (isSuperAdmin) {
-            var avatarUrl = getClass().getResource("/brand/super-admin-avatar.jpg");
-            if (avatarUrl != null) {
-                Image avatarImg = new Image(avatarUrl.toExternalForm(), 64, 64, true, true);
-                ImageView avatarView = new ImageView(avatarImg);
-                avatarView.setFitWidth(28);
-                avatarView.setFitHeight(28);
-                avatarView.setPreserveRatio(false);
-                avatarView.setClip(new Circle(14, 14, 14));
-                userPill.getChildren().add(avatarView);
-            }
-            Label userNameLbl = new Label(fullName);
-            userNameLbl.getStyleClass().add("user-pill-name");
-            userPill.getChildren().add(userNameLbl);
-        } else {
-            Label userNameLbl = new Label("👤 " + fullName);
-            userNameLbl.getStyleClass().add("user-pill-name");
-            userPill.getChildren().add(userNameLbl);
-        }
 
         String todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH));
         Label datePill = new Label("📅  " + todayStr);
         datePill.getStyleClass().add("date-pill");
 
-        Button topLogoutBtn = new Button("🚪 Logout");
-        topLogoutBtn.getStyleClass().add("btn-danger");
-        topLogoutBtn.setOnAction(e -> confirmAndLogout());
-
-        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill, topLogoutBtn);
+        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill);
         rightPill.setAlignment(Pos.CENTER_RIGHT);
         rightPill.setPadding(new Insets(8, 14, 8, 14));
         rightPill.getStyleClass().add("top-glass-pill");
@@ -423,6 +413,8 @@ public class StarDesktopApp extends Application {
                 case "stu-library" -> studentViews.buildLibraryView();
                 default -> studentViews.buildOverview();
             };
+        } else if ("PARENT".equals(primaryRole)) {
+            view = buildParentOverviewPane();
         } else {
             view = switch (route) {
                 case "sch-students" -> schoolAdminViews.buildStudentsView();
@@ -442,35 +434,78 @@ public class StarDesktopApp extends Application {
         contentScroll.setVvalue(0);
     }
 
-    private void confirmAndLogout() {
-        javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                "Are you sure you want to log out of STAR PLATFORM?",
-                javafx.scene.control.ButtonType.CANCEL,
-                javafx.scene.control.ButtonType.OK
-        );
-        confirm.setTitle("Confirm Logout");
-        confirm.setHeaderText(null);
-        UiComponents.applyAppIcon(confirm, primaryStage);
-        confirm.showAndWait().ifPresent(btn -> {
-            if (btn == javafx.scene.control.ButtonType.OK) {
-                UiComponents.runAsync(() -> {
-                    apiClient.logout();
-                    return true;
-                }, ok -> clearSessionAndReturnToLogin(), err -> clearSessionAndReturnToLogin());
-            }
-        });
-    }
+    private Node buildParentOverviewPane() {
+        VBox container = new VBox(14);
+        container.getChildren().add(UiComponents.loadingBox("Loading Parent Portal from /api/v1/portal/parent/me..."));
+        UiComponents.runAsync(apiClient::getParentPortalOverview, data -> {
+            container.getChildren().clear();
+            String schoolName = UiComponents.firstText(data.path("school"), "institutionName", "name");
+            List<JsonNode> children = UiComponents.extractList(data.path("children"));
+            JsonNode finance = data.path("finance");
+            String currency = UiComponents.firstText(finance, "currencyCode");
+            if ("-".equals(currency)) currency = "UGX";
 
-    private void clearSessionAndReturnToLogin() {
-        this.superAdminViews = null;
-        this.schoolAdminViews = null;
-        this.teacherViews = null;
-        this.studentViews = null;
-        this.activeRoute = null;
-        this.primaryRole = null;
-        this.navButtons.clear();
-        showLoginScene();
+            container.getChildren().add(UiComponents.welcomeBanner(
+                    "👨‍👩‍👧",
+                    "Parent Portal — " + schoolName,
+                    "View your linked children, academic results, UGX fee invoices, and download official PDF report cards."
+            ));
+
+            HBox kpis = new HBox(12,
+                    UiComponents.glossyKpiCard("🎓", String.valueOf(children.size()), "Linked Children", null, "kpi-blue", null),
+                    UiComponents.glossyKpiCard("💰", UiComponents.formatMoney(finance.path("totalBalance"), currency), "Outstanding Fees", null, "kpi-red", null),
+                    UiComponents.glossyKpiCard("✅", UiComponents.formatMoney(finance.path("totalPaid"), currency), "Total Paid", null, "kpi-blue", null)
+            );
+            container.getChildren().add(kpis);
+
+            var childrenTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Admission No", n -> UiComponents.firstText(n, "admissionNumber"), 130),
+                    new UiComponents.ColumnSpec("Student Name", n -> (UiComponents.firstText(n, "firstName") + " " + UiComponents.firstText(n, "lastName")).trim(), 180),
+                    new UiComponents.ColumnSpec("Class", n -> UiComponents.firstText(n, "className", "currentClassName"), 120),
+                    new UiComponents.ColumnSpec("Relationship", n -> UiComponents.firstText(n, "relationship"), 110),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100)
+            ), children, "No linked children found for this parent account yet.");
+
+            Button dlReportBtn = new Button("📄 Download Selected Child Report Card PDF");
+            dlReportBtn.getStyleClass().add("btn-primary");
+            dlReportBtn.setOnAction(e -> {
+                JsonNode selected = childrenTable.getSelectionModel().getSelectedItem();
+                if (selected == null && !children.isEmpty()) selected = children.get(0);
+                if (selected == null) {
+                    UiComponents.showInfo("No Child Selected", "No linked child is available for report card download.");
+                    return;
+                }
+                String studentId = UiComponents.firstText(selected, "studentId", "id");
+                dlReportBtn.setDisable(true);
+                UiComponents.runAsync(() -> apiClient.downloadParentReportCardPdf(studentId), doc -> {
+                    dlReportBtn.setDisable(false);
+                    UiComponents.savePdfWithChooser(primaryStage, doc.bytes(), doc.filename());
+                }, err -> {
+                    dlReportBtn.setDisable(false);
+                    UiComponents.showError("Report Card Unavailable", err.getMessage());
+                });
+            });
+
+            container.getChildren().add(UiComponents.glassCard("Linked Children", childrenTable, dlReportBtn));
+
+            List<JsonNode> invoices = UiComponents.extractList(finance.path("invoices"));
+            final String cur = currency;
+            var invTable = UiComponents.buildTable(List.of(
+                    new UiComponents.ColumnSpec("Invoice #", n -> UiComponents.firstText(n, "invoiceNumber"), 130),
+                    new UiComponents.ColumnSpec("Student", n -> UiComponents.firstText(n, "studentName"), 160),
+                    new UiComponents.ColumnSpec("Fee Category", n -> UiComponents.firstText(n, "feeCategory"), 140),
+                    new UiComponents.ColumnSpec("Total", n -> UiComponents.formatMoney(n.path("totalAmount"), cur), 120),
+                    new UiComponents.ColumnSpec("Balance", n -> UiComponents.formatMoney(n.path("balance"), cur), 120),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100)
+            ), invoices, "No fee invoices recorded yet.");
+            container.getChildren().add(UiComponents.glassCard("UGX Fee Invoices", invTable));
+        }, err -> {
+            container.getChildren().clear();
+            Label errorLbl = new Label("Failed to load Parent Portal: " + err.getMessage());
+            errorLbl.getStyleClass().add("error-label");
+            container.getChildren().add(UiComponents.glassCard("Parent Portal", errorLbl));
+        });
+        return container;
     }
 
     private void attachStylesheet(Scene scene) {

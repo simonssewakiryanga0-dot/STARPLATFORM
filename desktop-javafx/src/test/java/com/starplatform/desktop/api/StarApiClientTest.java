@@ -189,6 +189,10 @@ class StarApiClientTest {
             }
         });
 
+        server.createContext("/api/v1/portal/parent/me", exchange -> respond(exchange, 200, """
+                {"success":true,"data":{"school":{"institutionName":"T & T Junior School"},"children":[{"studentId":"stu-1","admissionNumber":"KSA-2026-0001","firstName":"Grace","lastName":"Nankinga","relationship":"MOTHER","status":"ACTIVE"}],"finance":{"currencyCode":"UGX","totalBalance":150000,"totalPaid":600000,"invoices":[]}}}
+                """));
+
         server.createContext("/api/v1/auth/logout", exchange -> respond(exchange, 200, "{\"success\":true}"));
 
         server.start();
@@ -309,7 +313,19 @@ class StarApiClientTest {
         assertEquals("TEACHER", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"LECTURER\"]}")));
         assertEquals("TEACHER", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"INSTRUCTOR\"]}")));
         assertEquals("ACCOUNTANT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"ACCOUNTANT\"]}")));
+        assertEquals("PARENT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"PARENT\"]}")));
+        assertEquals("PARENT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"ROLE_PARENT\"]}")));
+        assertEquals("PARENT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"GUARDIAN\"]}")));
         assertEquals("STUDENT", StarApiClient.resolvePrimaryRole(mapper.readTree("{\"superAdmin\":false,\"roles\":[\"STUDENT\"]}")));
+    }
+
+    @Test
+    void supportsParentPortalOverviewEndpoint() throws Exception {
+        client.login("parent@ttjs.ac.ug", "StrongPass#2026");
+        JsonNode overview = client.getParentPortalOverview();
+        assertEquals("T & T Junior School", overview.path("school").path("institutionName").asText());
+        assertEquals(1, overview.path("children").size());
+        assertEquals(150000, overview.path("finance").path("totalBalance").asInt());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {
