@@ -373,7 +373,11 @@ public class StarDesktopApp extends Application {
         Label datePill = new Label("📅  " + todayStr);
         datePill.getStyleClass().add("date-pill");
 
-        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill);
+        Button changePwdBtn = new Button("🔒 Password");
+        changePwdBtn.getStyleClass().add("btn-outline");
+        changePwdBtn.setOnAction(e -> showChangePasswordDialog());
+
+        HBox rightPill = new HBox(10, rolePill, livePill, refreshBtn, userPill, datePill, changePwdBtn);
         rightPill.setAlignment(Pos.CENTER_RIGHT);
         rightPill.setPadding(new Insets(8, 14, 8, 14));
         rightPill.getStyleClass().add("top-glass-pill");
@@ -520,6 +524,91 @@ public class StarDesktopApp extends Application {
             container.getChildren().add(UiComponents.glassCard("Parent Portal", errorLbl));
         });
         return container;
+    }
+
+    private void showChangePasswordDialog() {
+        Stage dialog = new Stage();
+        dialog.initOwner(primaryStage);
+        dialog.initModality(javafx.stage.Modality.APPLICATION_MODAL);
+        dialog.setTitle("Change Password — STAR PLATFORM");
+        UiComponents.applyAppIcon(dialog);
+        dialog.setResizable(false);
+
+        PasswordField curField = new PasswordField();
+        curField.setPromptText("Enter current password");
+        PasswordField newField = new PasswordField();
+        newField.setPromptText("Minimum 8 characters");
+        PasswordField confField = new PasswordField();
+        confField.setPromptText("Re-enter new password");
+
+        Label feedback = new Label();
+        feedback.setWrapText(true);
+
+        Button submitBtn = new Button("🔑 Update Password");
+        submitBtn.getStyleClass().add("btn-primary");
+        Button cancelBtn = new Button("Cancel");
+        cancelBtn.getStyleClass().add("btn-outline");
+        cancelBtn.setOnAction(e -> dialog.close());
+
+        submitBtn.setOnAction(e -> {
+            String cur = curField.getText();
+            String nw = newField.getText();
+            String conf = confField.getText();
+            if (cur == null || cur.isEmpty()) {
+                feedback.getStyleClass().setAll("error-label");
+                feedback.setText("Please enter your current password.");
+                return;
+            }
+            if (nw == null || nw.length() < 8) {
+                feedback.getStyleClass().setAll("error-label");
+                feedback.setText("New password must be at least 8 characters long.");
+                return;
+            }
+            if (!nw.equals(conf)) {
+                feedback.getStyleClass().setAll("error-label");
+                feedback.setText("New passwords do not match.");
+                return;
+            }
+            if (nw.equals(cur)) {
+                feedback.getStyleClass().setAll("error-label");
+                feedback.setText("New password must be different from your current password.");
+                return;
+            }
+            submitBtn.setDisable(true);
+            feedback.getStyleClass().setAll("muted-label");
+            feedback.setText("Updating password...");
+            UiComponents.runAsync(() -> {
+                apiClient.changeOwnPassword(cur, nw);
+                return true;
+            }, ok -> {
+                dialog.close();
+                UiComponents.showInfo("Password Updated",
+                        "Your password has been updated successfully. Your new password is active immediately.");
+            }, err -> {
+                submitBtn.setDisable(false);
+                feedback.getStyleClass().setAll("error-label");
+                feedback.setText(err.getMessage());
+            });
+        });
+
+        HBox actions = new HBox(10, cancelBtn, submitBtn);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox root = new VBox(12,
+                UiComponents.formField("Current Password *", curField),
+                UiComponents.formField("New Password *", newField),
+                UiComponents.formField("Confirm New Password *", confField),
+                feedback,
+                actions
+        );
+        root.setPadding(new Insets(20));
+        root.setPrefWidth(390);
+        root.getStyleClass().add("login-card");
+
+        Scene scene = new Scene(root);
+        attachStylesheet(scene);
+        dialog.setScene(scene);
+        dialog.showAndWait();
     }
 
     private void attachStylesheet(Scene scene) {

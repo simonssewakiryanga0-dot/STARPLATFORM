@@ -5,6 +5,7 @@ import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
 import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
+import { renderChangePasswordCard, bindChangePasswordForm } from "../components/changePasswordCard.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -709,9 +710,13 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
 
             <!-- Parent Own Profile Picture Upload (selfAvatarCard.js -> /api/v1/auth/me/photo) -->
             <div id="pp-self-avatar-host"></div>
+
+            <!-- Parent Own Change Password Card (changePasswordCard.js -> /api/v1/auth/change-password) -->
+            ${renderChangePasswordCard()}
         `;
 
         bindNavTriggers();
+        bindChangePasswordForm(workspace);
 
         const avatarHost = workspace.querySelector("#pp-self-avatar-host");
         await mountSelfAvatarCard(avatarHost, {

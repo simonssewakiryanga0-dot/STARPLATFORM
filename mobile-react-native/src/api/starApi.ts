@@ -759,6 +759,18 @@ export async function enterTeacherMarks(
   });
 }
 
+export async function changeOwnPassword(
+  accessToken: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  await apiRequest<unknown>("/auth/change-password", {
+    method: "POST",
+    token: accessToken,
+    body: { currentPassword, newPassword },
+  });
+}
+
 // Student Self-Service Portal (/api/v1/portal/student/me*)
 
 export async function fetchStudentPortalOverview(

@@ -4,6 +4,7 @@ import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { getInitials } from "../core/mediaHelper.js";
 import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
+import { renderChangePasswordCard, bindChangePasswordForm } from "../components/changePasswordCard.js";
 
 const ATTENDANCE_STATUSES = [
     { value: "PRESENT", label: "Present" },
@@ -1277,11 +1278,13 @@ function initTeacherPortalController(root, initialTab) {
                     ${t.bio ? `<div class="full-width"><strong>Bio:</strong> ${escapeHtml(t.bio)}</div>` : ""}
                 </div>
             </div>
+            ${renderChangePasswordCard()}
         `;
         mountSelfAvatarCard(profileContainer.querySelector("#tp-self-avatar-host"), {
             displayName: `${t.firstName} ${t.lastName}`.trim(),
             initials: getInitials(t.firstName, t.lastName, "TC")
         });
+        bindChangePasswordForm(profileContainer);
     }
 
     async function loadOverview() {

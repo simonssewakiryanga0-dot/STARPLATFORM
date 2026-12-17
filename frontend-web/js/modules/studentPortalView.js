@@ -4,6 +4,7 @@ import { escapeHtml } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
 import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
+import { renderChangePasswordCard, bindChangePasswordForm } from "../components/changePasswordCard.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -1169,6 +1170,7 @@ function initStudentPortalController(root, initialTab) {
                           </tbody></table></div>`}
                 </div>
             </div>
+            ${renderChangePasswordCard()}
         `;
         mountSelfAvatarCard(profileContainer.querySelector("#sp-self-avatar-host"), {
             displayName: [st.firstName, st.lastName].filter(Boolean).join(" "),
@@ -1180,6 +1182,7 @@ function initStudentPortalController(root, initialTab) {
                 await loadStudentPhoto();
             }
         });
+        bindChangePasswordForm(profileContainer);
     }
 
     async function loadOverview() {

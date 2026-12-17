@@ -24,6 +24,7 @@ import {
   fetchTeacherPortalOverview,
   submitTeacherAttendanceRecords,
 } from "../api/starApi";
+import { ChangePasswordModal } from "../components/ChangePasswordModal";
 
 interface Props {
   session: AuthResponseData;
@@ -78,6 +79,7 @@ export function TeacherPortalScreen({ session, onLogout }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPwdModal, setShowPwdModal] = useState(false);
 
   // Attendance tab state
   const [selectedAttAssignmentId, setSelectedAttAssignmentId] = useState<string>("");
@@ -380,10 +382,24 @@ export function TeacherPortalScreen({ session, onLogout }: Props) {
             Teacher Portal • Staff ID: {staffNumber}
           </Text>
         </View>
-        <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-          <Text style={styles.logoutBtnText}>Logout</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TouchableOpacity
+            style={styles.pwdBtn}
+            onPress={() => setShowPwdModal(true)}
+          >
+            <Text style={styles.pwdBtnText}>Password</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
+            <Text style={styles.logoutBtnText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      <ChangePasswordModal
+        visible={showPwdModal}
+        accessToken={session.accessToken}
+        onClose={() => setShowPwdModal(false)}
+      />
 
       {/* Navigation Tabs */}
       <View style={styles.tabBar}>
@@ -806,6 +822,19 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "800",
     fontSize: 12.5,
+  },
+  pwdBtn: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.45)",
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  pwdBtnText: {
+    color: "#ffffff",
+    fontWeight: "800",
+    fontSize: 12,
   },
   tabBar: {
     flexDirection: "row",

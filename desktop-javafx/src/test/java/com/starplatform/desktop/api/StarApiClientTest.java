@@ -210,6 +210,12 @@ class StarApiClientTest {
                 {"success":true,"data":{"totalRevenueUgx":900000,"totalPaymentsCount":2,"payingSchoolsCount":2,"currencyCode":"UGX","payments":[]}}
                 """));
 
+        server.createContext("/api/v1/auth/change-password", exchange -> {
+            lastAuthHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            lastMethod.set(exchange.getRequestMethod());
+            respond(exchange, 200, "{\"success\":true,\"message\":\"Password changed successfully\"}");
+        });
+
         server.createContext("/api/v1/auth/logout", exchange -> respond(exchange, 200, "{\"success\":true}"));
 
         server.start();
@@ -363,6 +369,14 @@ class StarApiClientTest {
         JsonNode rev = client.getSuperAdminSubscriptionRevenue();
         assertEquals(900000, rev.path("totalRevenueUgx").asInt());
         assertEquals(2, rev.path("payingSchoolsCount").asInt());
+    }
+
+    @Test
+    void supportsChangeOwnPasswordEndpointWithBearerToken() throws Exception {
+        client.login("student@ttjs.ac.ug", "TempPass#2026");
+        client.changeOwnPassword("TempPass#2026", "NewStrongPass#2026!");
+        assertEquals("POST", lastMethod.get());
+        assertEquals("Bearer jwt-test-123", lastAuthHeader.get());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String json) throws IOException {

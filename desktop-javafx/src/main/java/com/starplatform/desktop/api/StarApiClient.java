@@ -376,6 +376,14 @@ public class StarApiClient {
                 "star-receipt-" + paymentId + ".pdf");
     }
 
+    public void changeOwnPassword(String currentPassword, String newPassword) throws IOException, InterruptedException {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "currentPassword", currentPassword,
+                "newPassword", newPassword
+        ));
+        post("/auth/change-password", body, true);
+    }
+
     public void logout() {
         try {
             if (accessToken != null) {
