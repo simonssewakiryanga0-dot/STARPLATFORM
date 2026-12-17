@@ -11,7 +11,12 @@ export async function apiRequest(path, options = {}) {
     headers.set("Accept", "application/json");
     headers.set("X-Request-ID", crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}`);
 
-    if (!(options.body instanceof FormData) && options.body && !headers.has("Content-Type")) {
+    let requestBody = options.body;
+    if (requestBody && !(requestBody instanceof FormData) && !(requestBody instanceof Blob) && typeof requestBody !== "string") {
+        requestBody = JSON.stringify(requestBody);
+    }
+
+    if (!(requestBody instanceof FormData) && requestBody && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
     }
 
@@ -20,14 +25,14 @@ export async function apiRequest(path, options = {}) {
         headers.set("Authorization", `Bearer ${token}`);
     }
 
-    let response = await fetch(url, { ...options, headers });
+    let response = await fetch(url, { ...options, body: requestBody, headers });
 
     // Transparently attempt single refresh on 401
     if (response.status === 401 && authStore.getRefreshToken() && !options._retried) {
         const refreshed = await tryRefreshToken();
         if (refreshed) {
             headers.set("Authorization", `Bearer ${authStore.getAccessToken()}`);
-            response = await fetch(url, { ...options, headers, _retried: true });
+            response = await fetch(url, { ...options, body: requestBody, headers, _retried: true });
         }
     }
 

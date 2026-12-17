@@ -360,6 +360,33 @@ public class StarApiClient {
                 "fee-receipt-" + paymentId + ".pdf");
     }
 
+    // ─── Option C: Flutterwave v3 / Sandbox Payment Gateway & Subaccounts ─────
+
+    public JsonNode getPaymentGatewayConfig() throws IOException, InterruptedException {
+        return get("/payments/gateway/config", true).path("data");
+    }
+
+    public JsonNode initiateGatewayPayment(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/payments/gateway/initiate", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public JsonNode verifyGatewayPayment(String intentId) throws IOException, InterruptedException {
+        return post("/payments/gateway/intents/" + intentId + "/verify", "{}", true).path("data");
+    }
+
+    public JsonNode confirmSandboxGatewayPayment(String intentId) throws IOException, InterruptedException {
+        return post("/payments/gateway/intents/" + intentId + "/sandbox-confirm", "{}", true).path("data");
+    }
+
+    public JsonNode getSchoolPayoutConfig(String institutionId) throws IOException, InterruptedException {
+        return get("/super-admin/payments/schools/" + institutionId + "/payout-config", true).path("data");
+    }
+
+    public JsonNode updateSchoolPayoutConfig(String institutionId, Map<String, Object> payload) throws IOException, InterruptedException {
+        return patch("/super-admin/payments/schools/" + institutionId + "/payout-config",
+                objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
     // ─── Parent Self-Service Portal (/api/v1/portal/parent/me) ────────────────
 
     public JsonNode getParentPortalOverview() throws IOException, InterruptedException {
@@ -374,6 +401,14 @@ public class StarApiClient {
     public PdfDocument downloadParentPaymentReceiptPdf(String paymentId) throws IOException, InterruptedException {
         return getPdf("/portal/parent/me/finance/payments/" + paymentId + "/receipt/pdf",
                 "star-receipt-" + paymentId + ".pdf");
+    }
+
+    public void changeOwnPassword(String currentPassword, String newPassword) throws IOException, InterruptedException {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "currentPassword", currentPassword,
+                "newPassword", newPassword
+        ));
+        post("/auth/change-password", body, true);
     }
 
     public void logout() {

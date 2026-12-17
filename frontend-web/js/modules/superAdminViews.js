@@ -1862,20 +1862,87 @@ async function renderPlatformPaymentsManager() {
                 setBanner("", "");
 
                 try {
-                    const res = await apiRequest(`/super-admin/payments/schools/${encodeURIComponent(schoolId)}`);
+                    const [res, payoutRes] = await Promise.all([
+                        apiRequest(`/super-admin/payments/schools/${encodeURIComponent(schoolId)}`),
+                        apiRequest(`/super-admin/payments/schools/${encodeURIComponent(schoolId)}/payout-config`).catch(() => ({ data: null }))
+                    ]);
                     const data = res.data;
+                    const payout = payoutRes?.data || {};
                     const payments = data?.payments || [];
+
+                    const payoutCardHtml = `
+                        <div style="background:#f4f8ff;border:1px solid #cfe0fc;border-radius:12px;padding:14px;margin-bottom:16px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                                <strong style="color:var(--royal-blue-900);">🏦 Flutterwave Split-Settlement Subaccount (${escapeHtml(data.institutionName)})</strong>
+                                <span class="badge ${payout.splitSettlementReady ? "badge-success" : "badge-warning"}">
+                                    ${payout.splitSettlementReady ? "Split Payout Ready" : "No Subaccount Configured"}
+                                </span>
+                            </div>
+                            <form id="sa-payout-config-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;">
+                                <div class="form-group" style="margin:0;">
+                                    <label style="font-size:0.8rem;">Flutterwave Subaccount ID</label>
+                                    <input type="text" class="form-control" name="flutterwaveSubaccountId" value="${escapeHtml(payout.flutterwaveSubaccountId || "")}" placeholder="e.g. RS_xxxxxxxxxxxx" />
+                                </div>
+                                <div class="form-group" style="margin:0;">
+                                    <label style="font-size:0.8rem;">Settlement Bank / MoMo</label>
+                                    <input type="text" class="form-control" name="settlementBankName" value="${escapeHtml(payout.settlementBankName || "")}" placeholder="e.g. Stanbic Bank Uganda" />
+                                </div>
+                                <div class="form-group" style="margin:0;">
+                                    <label style="font-size:0.8rem;">Masked Account / MSISDN</label>
+                                    <input type="text" class="form-control" name="settlementAccountMasked" value="${escapeHtml(payout.settlementAccountMasked || "")}" placeholder="e.g. ****4821" />
+                                </div>
+                                <div class="form-group" style="margin:0;">
+                                    <label style="font-size:0.8rem;">Platform Fee % (0–25)</label>
+                                    <input type="number" step="0.25" min="0" max="25" class="form-control" name="platformFeePercent" value="${escapeHtml(String(payout.platformFeePercent ?? 0))}" />
+                                </div>
+                                <div>
+                                    <button type="submit" class="btn btn-primary btn-sm" id="sa-payout-save-btn">💾 Save Subaccount</button>
+                                </div>
+                            </form>
+                        </div>
+                    `;
+
+                    const bindPayoutForm = () => {
+                        const pForm = scopedBody.querySelector("#sa-payout-config-form");
+                        pForm?.addEventListener("submit", async (ev) => {
+                            ev.preventDefault();
+                            const saveBtn = scopedBody.querySelector("#sa-payout-save-btn");
+                            const fd = new FormData(pForm);
+                            saveBtn.disabled = true;
+                            try {
+                                await apiRequest(`/super-admin/payments/schools/${encodeURIComponent(schoolId)}/payout-config`, {
+                                    method: "PATCH",
+                                    body: JSON.stringify({
+                                        flutterwaveSubaccountId: String(fd.get("flutterwaveSubaccountId") || "").trim() || null,
+                                        settlementBankName: String(fd.get("settlementBankName") || "").trim() || null,
+                                        settlementAccountMasked: String(fd.get("settlementAccountMasked") || "").trim() || null,
+                                        platformFeePercent: Number(fd.get("platformFeePercent") || 0)
+                                    })
+                                });
+                                showToast(`Saved Flutterwave payout subaccount for ${data.institutionName}.`, "success");
+                                await loadSelectedSchoolPayments(schoolId);
+                            } catch (err) {
+                                setBanner("error", `Failed to save payout subaccount: ${err.message}`);
+                                showToast(err.message, "error");
+                            } finally {
+                                saveBtn.disabled = false;
+                            }
+                        });
+                    };
 
                     if (payments.length === 0) {
                         scopedBody.innerHTML = `
+                            ${payoutCardHtml}
                             <div style="margin-bottom:10px;font-weight:700;color:var(--royal-blue-900);">
                                 Selected School: ${escapeHtml(data.institutionName)} (${escapeHtml(data.institutionCode)})
                             </div>
                             <div class="empty-state">No fee payments recorded for ${escapeHtml(data.institutionName)} yet.</div>`;
+                        bindPayoutForm();
                         return;
                     }
 
                     scopedBody.innerHTML = `
+                        ${payoutCardHtml}
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
                             <div>
                                 <strong style="color:var(--royal-blue-900);">${escapeHtml(data.institutionName)} (${escapeHtml(data.institutionCode)})</strong>
@@ -1920,6 +1987,7 @@ async function renderPlatformPaymentsManager() {
                         </div>
                     `;
 
+                    bindPayoutForm();
                     scopedBody.querySelectorAll(".sa-pay-rcpt-btn").forEach((btn) => {
                         btn.addEventListener("click", () =>
                             downloadScopedReceipt(btn.dataset.schoolId, btn.dataset.paymentId, btn.dataset.receiptNo, btn)

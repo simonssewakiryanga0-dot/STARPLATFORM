@@ -27,6 +27,7 @@ import {
   getStoredAccessToken,
   submitParentPayment,
 } from "../api/starApi";
+import { ChangePasswordModal } from "../components/ChangePasswordModal";
 
 interface Props {
   session: AuthResponseData;
@@ -83,6 +84,7 @@ export function ParentPortalScreen({ session, onLogout }: Props) {
   const [logoFailed, setLogoFailed] = useState(false);
   const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [showPwdModal, setShowPwdModal] = useState(false);
 
   // Phase 5: Interactive Fee Payment state (supports full & partial UGX payments with idempotency)
   const [payingInvoice, setPayingInvoice] = useState<StudentInvoiceItemDto | null>(null);
@@ -293,13 +295,28 @@ export function ParentPortalScreen({ session, onLogout }: Props) {
             </Text>
           </View>
         </View>
-        <TouchableOpacity
-          style={[styles.logoutBtn, { backgroundColor: secondaryColor }]}
-          onPress={onLogout}
-        >
-          <Text style={styles.logoutBtnText}>Logout</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TouchableOpacity
+            style={styles.pwdBtn}
+            onPress={() => setShowPwdModal(true)}
+          >
+            <Text style={styles.pwdBtnText}>Password</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.logoutBtn, { backgroundColor: secondaryColor }]}
+            onPress={onLogout}
+          >
+            <Text style={styles.logoutBtnText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      <ChangePasswordModal
+        visible={showPwdModal}
+        accessToken={session.accessToken}
+        accentColor={primaryColor}
+        onClose={() => setShowPwdModal(false)}
+      />
 
       {loading && !overview ? (
         <View style={styles.centerBox}>
@@ -704,6 +721,15 @@ const styles = StyleSheet.create({
   parentSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 2 },
   logoutBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   logoutBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 12.5 },
+  pwdBtn: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.45)",
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  pwdBtnText: { color: "#ffffff", fontWeight: "800", fontSize: 12 },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28, gap: 12 },
   childChip: {

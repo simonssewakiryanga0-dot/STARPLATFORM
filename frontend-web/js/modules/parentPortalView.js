@@ -5,6 +5,8 @@ import { escapeHtml, showModal } from "../components/modal.js";
 import { showToast } from "../components/toast.js";
 import { fetchAuthorizedBlobUrl, getInitials } from "../core/mediaHelper.js";
 import { mountSelfAvatarCard } from "../components/selfAvatarCard.js";
+import { renderChangePasswordCard, bindChangePasswordForm } from "../components/changePasswordCard.js";
+import { startGatewayCheckout } from "../components/gatewayCheckoutModal.js";
 
 const PAYMENT_METHOD_LABELS = {
     CASH: "Cash",
@@ -709,9 +711,13 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
 
             <!-- Parent Own Profile Picture Upload (selfAvatarCard.js -> /api/v1/auth/me/photo) -->
             <div id="pp-self-avatar-host"></div>
+
+            <!-- Parent Own Change Password Card (changePasswordCard.js -> /api/v1/auth/change-password) -->
+            ${renderChangePasswordCard()}
         `;
 
         bindNavTriggers();
+        bindChangePasswordForm(workspace);
 
         const avatarHost = workspace.querySelector("#pp-self-avatar-host");
         await mountSelfAvatarCard(avatarHost, {
@@ -1071,6 +1077,9 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
                                 <button type="submit" id="pp-fin-submit" class="btn btn-success btn-block" ${payable.length === 0 ? "disabled" : ""}>
                                     💳 ${defaultInv ? `Pay Now (${escapeHtml(formatUgx(defaultInv.balance, defaultInv.currencyCode))})` : "All Invoices Settled"}
                                 </button>
+                                <button type="button" id="pp-fin-gateway-btn" class="btn btn-primary btn-block" style="margin-top:8px;" ${payable.length === 0 ? "disabled" : ""}>
+                                    🌐 Pay via Flutterwave / Mobile Money Gateway
+                                </button>
                             </form>
                         </div>
                     </div>
@@ -1207,6 +1216,47 @@ function bindParentScreen(root, section, onNavigate, focusProfile) {
         });
 
         workspace.querySelector("#pp-fin-print")?.addEventListener("click", () => window.print());
+
+        const gwBtn = workspace.querySelector("#pp-fin-gateway-btn");
+        gwBtn?.addEventListener("click", async () => {
+            const chosen = payable.find((i) => i.id === invSel.value);
+            if (!chosen) {
+                feedbackEl.innerHTML = `<div class="portal-alert error" style="margin-bottom:10px;">Select an outstanding invoice first.</div>`;
+                return;
+            }
+            const amount = Number(amtInput.value);
+            if (!Number.isFinite(amount) || amount < 1) {
+                feedbackEl.innerHTML = `<div class="portal-alert error" style="margin-bottom:10px;">Payment amount must be at least UGX 1.</div>`;
+                return;
+            }
+            if (amount > Number(chosen.balance)) {
+                feedbackEl.innerHTML = `<div class="portal-alert error" style="margin-bottom:10px;">Amount cannot exceed remaining balance of ${escapeHtml(formatUgx(chosen.balance, chosen.currencyCode))}.</div>`;
+                return;
+            }
+            const methodRaw = payForm.querySelector("input[name='ppFinMethod']:checked")?.value || "MTN_MOMO";
+            gwBtn.disabled = true;
+            feedbackEl.innerHTML = "";
+            try {
+                await startGatewayCheckout({
+                    paymentScope: "STUDENT_FEE",
+                    studentId: st.id,
+                    invoiceId: chosen.id,
+                    amount,
+                    paymentMethod: methodRaw === "ONLINE" ? "CARD" : methodRaw,
+                    payerPhone: phoneInput.value.trim() || null,
+                    notes: notesInput.value.trim() || null,
+                    onSettled: async () => {
+                        await ensureOverviewLoaded(true);
+                        await renderFinance();
+                    }
+                });
+            } catch (err) {
+                feedbackEl.innerHTML = `<div class="portal-alert error" style="margin-bottom:10px;">Gateway checkout failed: ${escapeHtml(err.message)}</div>`;
+                showToast(err.message, "error");
+            } finally {
+                gwBtn.disabled = false;
+            }
+        });
 
         payForm?.addEventListener("submit", async (e) => {
             e.preventDefault();

@@ -1,4 +1,4 @@
-const CACHE_NAME = "star-platform-shell-v1";
+const CACHE_NAME = "star-platform-shell-v3";
 const APP_SHELL_ASSETS = [
     "./",
     "./index.html",
@@ -7,19 +7,7 @@ const APP_SHELL_ASSETS = [
     "./css/layout.css",
     "./css/components.css",
     "./css/responsive.css",
-    "./assets/brand/star-platform-logo.jpg",
-    "./js/app.js",
-    "./js/core/config.js",
-    "./js/core/apiClient.js",
-    "./js/core/authStore.js",
-    "./js/core/offlineQueue.js",
-    "./js/components/shell.js",
-    "./js/components/modal.js",
-    "./js/components/toast.js",
-    "./js/modules/loginView.js",
-    "./js/modules/superAdminViews.js",
-    "./js/modules/schoolAdminViews.js",
-    "./js/modules/rolePortals.js"
+    "./assets/brand/star-platform-logo.jpg"
 ];
 
 self.addEventListener("install", (event) => {
@@ -38,13 +26,22 @@ self.addEventListener("activate", (event) => {
     self.clients.claim();
 });
 
-// Cache-first for static app shell; ALWAYS network-only for /api/ requests to prevent stale or cross-user auth data
+// Network-first for static app shell so new portal updates appear immediately without stale cache;
+// ALWAYS network-only for /api/ requests to prevent stale or cross-user auth data.
 self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
     if (url.pathname.startsWith("/api/") || event.request.method !== "GET") {
         return;
     }
     event.respondWith(
-        caches.match(event.request).then((cached) => cached || fetch(event.request))
+        fetch(event.request)
+            .then((networkRes) => {
+                if (networkRes && networkRes.ok && url.origin === self.location.origin) {
+                    const copy = networkRes.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+                }
+                return networkRes;
+            })
+            .catch(() => caches.match(event.request))
     );
 });

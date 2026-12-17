@@ -84,6 +84,18 @@ public class Institution extends BaseAuditEntity {
     @Column(name = "status", nullable = false, length = 30)
     private InstitutionStatus status = InstitutionStatus.ACTIVE;
 
+    @Column(name = "flutterwave_subaccount_id", length = 120)
+    private String flutterwaveSubaccountId;
+
+    @Column(name = "settlement_bank_name", length = 120)
+    private String settlementBankName;
+
+    @Column(name = "settlement_account_masked", length = 60)
+    private String settlementAccountMasked;
+
+    @Column(name = "platform_fee_percent", nullable = false, precision = 5, scale = 2)
+    private java.math.BigDecimal platformFeePercent = java.math.BigDecimal.ZERO;
+
     public String getInstitutionCode() { return institutionCode; }
     public void setInstitutionCode(String institutionCode) { this.institutionCode = institutionCode; }
 
@@ -140,4 +152,16 @@ public class Institution extends BaseAuditEntity {
 
     public InstitutionStatus getStatus() { return status; }
     public void setStatus(InstitutionStatus status) { this.status = status; }
+
+    public String getFlutterwaveSubaccountId() { return flutterwaveSubaccountId; }
+    public void setFlutterwaveSubaccountId(String flutterwaveSubaccountId) { this.flutterwaveSubaccountId = flutterwaveSubaccountId; }
+
+    public String getSettlementBankName() { return settlementBankName; }
+    public void setSettlementBankName(String settlementBankName) { this.settlementBankName = settlementBankName; }
+
+    public String getSettlementAccountMasked() { return settlementAccountMasked; }
+    public void setSettlementAccountMasked(String settlementAccountMasked) { this.settlementAccountMasked = settlementAccountMasked; }
+
+    public java.math.BigDecimal getPlatformFeePercent() { return platformFeePercent; }
+    public void setPlatformFeePercent(java.math.BigDecimal platformFeePercent) { this.platformFeePercent = platformFeePercent; }
 }
