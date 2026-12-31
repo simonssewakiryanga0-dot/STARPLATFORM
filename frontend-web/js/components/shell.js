@@ -16,6 +16,7 @@ export const ROLE_MENUS = {
         { id: "sa-payments", label: "Platform Payments", icon: "💳" },
         { id: "sa-audit", label: "Audit Logs", icon: "🛡️" },
         { id: "sa-support", label: "Help & Support", icon: "🎧" },
+        { id: "sa-feedback", label: "User Feedback", icon: "💬", badgeId: "sidebar-fb-new-badge" },
         { id: "sa-profile", label: "My Profile", icon: "👤" },
         { id: "sa-settings", label: "Settings", icon: "⚙️" }
     ],
@@ -35,12 +36,14 @@ export const ROLE_MENUS = {
         { id: "sc-notifications", label: "Notifications", icon: "📢" },
         { id: "sc-settings", label: "School Settings", icon: "⚙️" },
         { id: "sc-profile", label: "My Profile", icon: "👤" },
-        { id: "sc-support", label: "Help & Support", icon: "❓" }
+        { id: "sc-support", label: "Help & Support", icon: "❓" },
+        { id: "sc-feedback", label: "Send Feedback", icon: "💬" }
     ],
     TEACHER: [
         { id: "tc-dashboard", label: "Dashboard & Classes", icon: "🏠" },
         { id: "tc-attendance", label: "Attendance Register", icon: "✅" },
         { id: "tc-marks", label: "Marks & Performance", icon: "📊" },
+        { id: "tc-feedback", label: "Send Feedback", icon: "💬" },
         { id: "tc-profile", label: "My Profile", icon: "👤" }
     ],
     STUDENT: [
@@ -49,6 +52,7 @@ export const ROLE_MENUS = {
         { id: "st-attendance", label: "My Attendance", icon: "📅" },
         { id: "st-finance", label: "Fees & Receipts", icon: "💰" },
         { id: "st-library", label: "Library & Loans", icon: "📖" },
+        { id: "st-feedback", label: "Send Feedback", icon: "💬" },
         { id: "st-profile", label: "My Profile", icon: "👤" }
     ],
     PARENT: [
@@ -59,11 +63,13 @@ export const ROLE_MENUS = {
         { id: "parent-finance", label: "Fees & Payments", icon: "💰" },
         { id: "parent-library", label: "Library Loans", icon: "📖" },
         { id: "parent-notices", label: "School Notices", icon: "📢" },
-        { id: "parent-support", label: "Help & Support", icon: "❓" }
+        { id: "parent-support", label: "Help & Support", icon: "❓" },
+        { id: "parent-feedback", label: "Send Feedback", icon: "💬" }
     ],
     ACCOUNTANT: [
         { id: "sc-finance", label: "Finance Dashboard", icon: "💰" },
-        { id: "sc-students", label: "Student Invoices", icon: "🧾" }
+        { id: "sc-students", label: "Student Invoices", icon: "🧾" },
+        { id: "sc-feedback", label: "Send Feedback", icon: "💬" }
     ]
 };
 
@@ -175,6 +181,7 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
                         <button type="button" class="nav-item ${activeRoute === item.id ? "active" : ""}" data-route="${item.id}">
                             <span class="nav-icon" aria-hidden="true">${item.icon}</span>
                             <span>${escapeHtml(item.label)}</span>
+                            ${item.badgeId ? `<span id="${item.badgeId}" style="margin-left:auto;background:#d32f2f;color:#fff;font-size:0.72rem;font-weight:800;border-radius:999px;padding:1px 7px;display:none;align-items:center;justify-content:center;"></span>` : ""}
                         </button>
                     `).join("")}
                 </nav>
@@ -215,6 +222,16 @@ export function renderAppShell({ activeRoute, onNavigate, onLogout, contentHtml 
     document.getElementById("btn-topbar-logout")?.addEventListener("click", onLogout);
 
     if (!authStore.isDemoMode() && authStore.getAccessToken()) {
+        if (isSuperAdmin) {
+            apiRequest("/feedback/summary").then((res) => {
+                const badge = document.getElementById("sidebar-fb-new-badge");
+                const count = Number(res?.data?.newCount || 0);
+                if (badge && badge.isConnected) {
+                    badge.textContent = count > 0 ? String(count) : "";
+                    badge.style.display = count > 0 ? "inline-flex" : "none";
+                }
+            }).catch(() => {});
+        }
         if (isSuperAdmin && user?.profileImageKey) {
             const avatarImg = document.getElementById("topbar-sa-avatar");
             if (avatarImg) {

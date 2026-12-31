@@ -32,7 +32,8 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V17__create_parent_role_and_student_links.sql",
                 "db/migration/V18__add_parent_payment_tracking_and_idempotency.sql",
                 "db/migration/V19__subscription_billing_and_student_payments.sql",
-                "db/migration/V20__payment_gateway_and_school_subaccounts.sql"
+                "db/migration/V20__payment_gateway_and_school_subaccounts.sql",
+                "db/migration/V21__create_user_feedback_table.sql"
         );
 
         for (String path : expectedMigrations) {
@@ -80,5 +81,9 @@ class FlywayMigrationsIntegrityTest {
         String v20 = new ClassPathResource("db/migration/V20__payment_gateway_and_school_subaccounts.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(v20).contains("flutterwave_subaccount_id", "gateway_payment_intents", "payment_webhook_events", "FORCE ROW LEVEL SECURITY");
+
+        String v21 = new ClassPathResource("db/migration/V21__create_user_feedback_table.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v21).contains("user_feedback", "super_admin_reply", "source_client", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY");
     }
 }

@@ -57,6 +57,7 @@ WHERE relname IN (
     'book_borrowings',
     'notifications',
     'support_tickets',
+    'user_feedback',
     'sync_operations'
 )
 ORDER BY relname;

@@ -25,6 +25,7 @@ import {
   submitTeacherAttendanceRecords,
 } from "../api/starApi";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
+import { FeedbackModal } from "../components/FeedbackModal";
 
 interface Props {
   session: AuthResponseData;
@@ -80,6 +81,7 @@ export function TeacherPortalScreen({ session, onLogout }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPwdModal, setShowPwdModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Attendance tab state
   const [selectedAttAssignmentId, setSelectedAttAssignmentId] = useState<string>("");
@@ -385,6 +387,12 @@ export function TeacherPortalScreen({ session, onLogout }: Props) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TouchableOpacity
             style={styles.pwdBtn}
+            onPress={() => setShowFeedbackModal(true)}
+          >
+            <Text style={styles.pwdBtnText}>Feedback</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.pwdBtn}
             onPress={() => setShowPwdModal(true)}
           >
             <Text style={styles.pwdBtnText}>Password</Text>
@@ -399,6 +407,12 @@ export function TeacherPortalScreen({ session, onLogout }: Props) {
         visible={showPwdModal}
         accessToken={session.accessToken}
         onClose={() => setShowPwdModal(false)}
+      />
+
+      <FeedbackModal
+        visible={showFeedbackModal}
+        accessToken={session.accessToken}
+        onClose={() => setShowFeedbackModal(false)}
       />
 
       {/* Navigation Tabs */}

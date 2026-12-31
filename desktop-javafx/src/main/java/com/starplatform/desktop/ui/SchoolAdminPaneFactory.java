@@ -705,8 +705,8 @@ public class SchoolAdminPaneFactory {
             annTitle.setPromptText("e.g. Term 1 Mid-Term Exams Schedule");
             TextArea annMsg = new TextArea();
             annMsg.setPrefRowCount(3);
-            ComboBox<String> audienceBox = new ComboBox<>(FXCollections.observableArrayList("ALL", "TEACHERS", "STUDENTS"));
-            audienceBox.setValue("ALL");
+            ComboBox<String> audienceBox = new ComboBox<>(FXCollections.observableArrayList("ALL_SCHOOL", "TEACHERS", "STUDENTS"));
+            audienceBox.setValue("ALL_SCHOOL");
             audienceBox.setMaxWidth(Double.MAX_VALUE);
             Label annFeedback = new Label();
             Button sendAnnBtn = new Button("📢 Broadcast Announcement");
@@ -751,8 +751,8 @@ public class SchoolAdminPaneFactory {
             ComboBox<String> tCat = new ComboBox<>(FXCollections.observableArrayList("TECHNICAL", "BILLING", "ACADEMIC", "GENERAL"));
             tCat.setValue("TECHNICAL");
             tCat.setMaxWidth(Double.MAX_VALUE);
-            ComboBox<String> tPrio = new ComboBox<>(FXCollections.observableArrayList("LOW", "MEDIUM", "HIGH"));
-            tPrio.setValue("MEDIUM");
+            ComboBox<String> tPrio = new ComboBox<>(FXCollections.observableArrayList("LOW", "NORMAL", "HIGH", "URGENT"));
+            tPrio.setValue("NORMAL");
             tPrio.setMaxWidth(Double.MAX_VALUE);
             TextArea tDesc = new TextArea();
             tDesc.setPrefRowCount(3);

@@ -6,6 +6,7 @@ import { renderSuperAdminRoute } from "./modules/superAdminViews.js";
 import { renderSchoolAdminRoute } from "./modules/schoolAdminViews.js";
 import { renderRolePortalRoute } from "./modules/rolePortals.js";
 import { renderAdminProfileView } from "./modules/adminProfileView.js";
+import { renderSuperAdminFeedbackView, renderUserFeedbackView } from "./modules/feedbackView.js";
 import { showToast } from "./components/toast.js";
 import { flushOfflineQueue } from "./core/offlineQueue.js";
 
@@ -91,7 +92,11 @@ async function navigate(route) {
     }
 
     let view;
-    if ((targetRoute === "sa-profile" && role === "SUPER_ADMIN") || (targetRoute === "sc-profile" && role === "SCHOOL_ADMIN")) {
+    if (targetRoute === "sa-feedback" && role === "SUPER_ADMIN") {
+        view = await renderSuperAdminFeedbackView();
+    } else if (["sc-feedback", "tc-feedback", "st-feedback", "parent-feedback"].includes(targetRoute)) {
+        view = await renderUserFeedbackView();
+    } else if ((targetRoute === "sa-profile" && role === "SUPER_ADMIN") || (targetRoute === "sc-profile" && role === "SCHOOL_ADMIN")) {
         view = await renderAdminProfileView();
     } else if (role === "SUPER_ADMIN") {
         view = await renderSuperAdminRoute(targetRoute, navigate);

@@ -1,6 +1,7 @@
 package com.starplatform.modules.support.controller;
 
 import com.starplatform.common.response.ApiResponse;
+import com.starplatform.modules.support.dto.SupportTicketDto;
 import com.starplatform.modules.support.entity.SupportTicket;
 import com.starplatform.modules.support.service.SupportTicketService;
 import com.starplatform.security.StarPrincipal;
@@ -52,7 +53,7 @@ public class SupportTicketController {
 
     @PostMapping
     @Operation(summary = "Submit a new support ticket")
-    public ResponseEntity<ApiResponse<SupportTicket>> createTicket(
+    public ResponseEntity<ApiResponse<SupportTicketDto>> createTicket(
             @AuthenticationPrincipal StarPrincipal principal,
             @Valid @RequestBody CreateTicketRequest req
     ) {
@@ -62,7 +63,7 @@ public class SupportTicketController {
 
     @GetMapping
     @Operation(summary = "List authorized support tickets (Super Admin sees all; schools see own school only)")
-    public ResponseEntity<ApiResponse<List<SupportTicket>>> listTickets(
+    public ResponseEntity<ApiResponse<List<SupportTicketDto>>> listTickets(
             @AuthenticationPrincipal StarPrincipal principal
     ) {
         return ResponseEntity.ok(ApiResponse.ok("Support tickets retrieved", ticketService.listTickets(principal)));
@@ -70,8 +71,8 @@ public class SupportTicketController {
 
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasAuthority('support.manage')")
-    @Operation(summary = "Update support ticket status and resolution notes")
-    public ResponseEntity<ApiResponse<SupportTicket>> updateStatus(
+    @Operation(summary = "Update support ticket status, resolution notes, and notify requester")
+    public ResponseEntity<ApiResponse<SupportTicketDto>> updateStatus(
             @AuthenticationPrincipal StarPrincipal principal,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateTicketStatusRequest req

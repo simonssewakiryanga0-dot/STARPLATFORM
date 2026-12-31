@@ -28,6 +28,7 @@ import {
   submitParentPayment,
 } from "../api/starApi";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
+import { FeedbackModal } from "../components/FeedbackModal";
 
 interface Props {
   session: AuthResponseData;
@@ -85,6 +86,7 @@ export function ParentPortalScreen({ session, onLogout }: Props) {
   const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [showPwdModal, setShowPwdModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Phase 5: Interactive Fee Payment state (supports full & partial UGX payments with idempotency)
   const [payingInvoice, setPayingInvoice] = useState<StudentInvoiceItemDto | null>(null);
@@ -298,6 +300,12 @@ export function ParentPortalScreen({ session, onLogout }: Props) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TouchableOpacity
             style={styles.pwdBtn}
+            onPress={() => setShowFeedbackModal(true)}
+          >
+            <Text style={styles.pwdBtnText}>Feedback</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.pwdBtn}
             onPress={() => setShowPwdModal(true)}
           >
             <Text style={styles.pwdBtnText}>Password</Text>
@@ -316,6 +324,13 @@ export function ParentPortalScreen({ session, onLogout }: Props) {
         accessToken={session.accessToken}
         accentColor={primaryColor}
         onClose={() => setShowPwdModal(false)}
+      />
+
+      <FeedbackModal
+        visible={showFeedbackModal}
+        accessToken={session.accessToken}
+        accentColor={primaryColor}
+        onClose={() => setShowFeedbackModal(false)}
       />
 
       {loading && !overview ? (

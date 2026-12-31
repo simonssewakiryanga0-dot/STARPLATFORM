@@ -1001,3 +1001,73 @@ export async function downloadAuthenticatedPdf(
 
   return { uri: result.uri, filename: safeFilename };
 }
+
+// ============================================================================
+// User-to-Super-Admin Feedback API (/api/v1/feedback)
+// ============================================================================
+
+export type FeedbackCategory =
+  | "SUGGESTION"
+  | "BUG"
+  | "FEATURE_REQUEST"
+  | "COMPLAINT"
+  | "PRAISE"
+  | "OTHER";
+
+export type FeedbackStatus =
+  | "NEW"
+  | "REVIEWED"
+  | "PLANNED"
+  | "RESOLVED"
+  | "DISMISSED";
+
+export interface FeedbackDto {
+  id: string;
+  referenceNumber: string;
+  userId: string;
+  institutionId?: string | null;
+  senderName: string;
+  senderEmail?: string | null;
+  senderRole: string;
+  institutionName?: string | null;
+  category: FeedbackCategory;
+  rating?: number | null;
+  subject: string;
+  message: string;
+  sourceClient: "WEB" | "DESKTOP" | "MOBILE" | "API";
+  status: FeedbackStatus;
+  superAdminReply?: string | null;
+  respondedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmitFeedbackPayload {
+  category: FeedbackCategory;
+  rating?: number | null;
+  subject: string;
+  message: string;
+}
+
+export async function submitFeedback(
+  accessToken: string,
+  payload: SubmitFeedbackPayload
+): Promise<FeedbackDto> {
+  return apiRequest<FeedbackDto>("/feedback", {
+    method: "POST",
+    token: accessToken,
+    body: {
+      ...payload,
+      sourceClient: "MOBILE",
+    },
+  });
+}
+
+export async function listMyFeedback(
+  accessToken: string
+): Promise<FeedbackDto[]> {
+  return apiRequest<FeedbackDto[]>("/feedback/mine", {
+    method: "GET",
+    token: accessToken,
+  });
+}

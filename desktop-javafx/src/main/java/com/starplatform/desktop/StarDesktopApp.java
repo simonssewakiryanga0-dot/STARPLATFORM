@@ -2,6 +2,7 @@ package com.starplatform.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.starplatform.desktop.api.StarApiClient;
+import com.starplatform.desktop.ui.FeedbackPaneFactory;
 import com.starplatform.desktop.ui.SchoolAdminPaneFactory;
 import com.starplatform.desktop.ui.StudentPortalPaneFactory;
 import com.starplatform.desktop.ui.SuperAdminPaneFactory;
@@ -243,19 +244,23 @@ public class StarDesktopApp extends Application {
                     new NavItem("sa-subscriptions", "💎   Subscriptions"),
                     new NavItem("sa-payments", "💳   Platform Payments"),
                     new NavItem("sa-audit", "🛡️   Audit Logs"),
-                    new NavItem("sa-support", "🎧   Help & Support"));
+                    new NavItem("sa-support", "🎧   Help & Support"),
+                    new NavItem("sa-feedback", "💬   User Feedback"));
             case "TEACHER" -> List.of(
                     new NavItem("tea-overview", "🏠   My Workspace"),
                     new NavItem("tea-attendance", "📋   Attendance"),
-                    new NavItem("tea-marks", "📝   Marks & Grades"));
+                    new NavItem("tea-marks", "📝   Marks & Grades"),
+                    new NavItem("usr-feedback", "💬   Send Feedback"));
             case "STUDENT" -> List.of(
                     new NavItem("stu-overview", "🏠   My Overview"),
                     new NavItem("stu-results", "📊   Results & Report Card"),
                     new NavItem("stu-attendance", "📋   Attendance"),
                     new NavItem("stu-finance", "💰   Fees & Receipts"),
-                    new NavItem("stu-library", "📖   Library"));
+                    new NavItem("stu-library", "📖   Library"),
+                    new NavItem("usr-feedback", "💬   Send Feedback"));
             case "PARENT" -> List.of(
-                    new NavItem("par-overview", "🏠   My Children & Fees"));
+                    new NavItem("par-overview", "🏠   My Children & Fees"),
+                    new NavItem("usr-feedback", "💬   Send Feedback"));
             default -> List.of(
                     new NavItem("sch-dashboard", "🏠   Dashboard"),
                     new NavItem("sch-students", "🎓   Students"),
@@ -265,7 +270,8 @@ public class StarDesktopApp extends Application {
                     new NavItem("sch-finance", "💰   Finance (UGX)"),
                     new NavItem("sch-billing", "👑   Subscription & Billing"),
                     new NavItem("sch-library", "📖   Library"),
-                    new NavItem("sch-support", "📢   Notices & Support"));
+                    new NavItem("sch-support", "📢   Notices & Support"),
+                    new NavItem("usr-feedback", "💬   Send Feedback"));
         };
 
         for (NavItem item : items) {
@@ -396,7 +402,11 @@ public class StarDesktopApp extends Application {
         });
 
         Node view;
-        if (superAdminViews != null) {
+        if ("sa-feedback".equals(route) && superAdminViews != null) {
+            view = new FeedbackPaneFactory(apiClient).buildSuperAdminFeedbackInbox();
+        } else if ("usr-feedback".equals(route)) {
+            view = new FeedbackPaneFactory(apiClient).buildUserFeedbackView();
+        } else if (superAdminViews != null) {
             view = switch (route) {
                 case "sa-schools" -> superAdminViews.buildSchoolsDirectory();
                 case "sa-add-school" -> superAdminViews.buildAddSchoolForm();
