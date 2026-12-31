@@ -27,6 +27,7 @@ import {
   submitStudentPayment,
 } from "../api/starApi";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
+import { FeedbackModal } from "../components/FeedbackModal";
 
 interface Props {
   session: AuthResponseData;
@@ -85,6 +86,7 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
   const [photoFailed, setPhotoFailed] = useState(false);
   const [downloadingPdfKey, setDownloadingPdfKey] = useState<string | null>(null);
   const [showPwdModal, setShowPwdModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // Stage 1: Student Self-Service Fee Payment state
   const [payingInvoice, setPayingInvoice] = useState<StudentInvoiceItemDto | null>(null);
@@ -241,6 +243,12 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TouchableOpacity
             style={styles.pwdBtn}
+            onPress={() => setShowFeedbackModal(true)}
+          >
+            <Text style={styles.pwdBtnText}>Feedback</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.pwdBtn}
             onPress={() => setShowPwdModal(true)}
           >
             <Text style={styles.pwdBtnText}>Password</Text>
@@ -255,6 +263,12 @@ export function StudentPortalScreen({ session, onLogout }: Props) {
         visible={showPwdModal}
         accessToken={session.accessToken}
         onClose={() => setShowPwdModal(false)}
+      />
+
+      <FeedbackModal
+        visible={showFeedbackModal}
+        accessToken={session.accessToken}
+        onClose={() => setShowFeedbackModal(false)}
       />
 
       {/* 4-Tab Bar */}

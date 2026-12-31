@@ -13,7 +13,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { API_BASE_URL, AuthResponseData, mobileLogin } from "../api/starApi";
+import {
+  API_BASE_URL,
+  AuthResponseData,
+  InstitutionChoice,
+  StarApiError,
+  mobileLogin,
+} from "../api/starApi";
 
 const OFFICIAL_LOGO = require("../../assets/star-platform-logo.jpg");
 
@@ -31,13 +37,15 @@ export function LoginScreen({ onAuthenticated }: Props) {
   const [roleHint, setRoleHint] = useState<RoleHint>("STUDENT");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [schoolChoices, setSchoolChoices] = useState<InstitutionChoice[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleLogin = async () => {
+  const handleLogin = async (institutionCode?: string) => {
     const trimmedId = identifier.trim();
     if (!trimmedId || !password) {
-      const msg = "Please enter your Registration Number / Email and Password.";
+      const msg = "Please enter your Email, Phone Number, or Student/Staff ID and Password.";
       setErrorMessage(msg);
       Alert.alert("Validation", msg);
       return;
@@ -47,9 +55,21 @@ export function LoginScreen({ onAuthenticated }: Props) {
     setLoading(true);
     try {
       const clientType = Platform.OS === "ios" ? "IOS" : "ANDROID";
-      const session = await mobileLogin(trimmedId, password, clientType);
+      const session = await mobileLogin(trimmedId, password, clientType, institutionCode);
+      setSchoolChoices([]);
       onAuthenticated(session);
     } catch (err: unknown) {
+      if (
+        err instanceof StarApiError &&
+        err.errorCode === "INSTITUTION_CODE_REQUIRED"
+      ) {
+        const payload = err.data as { institutions?: InstitutionChoice[] } | undefined;
+        if (payload?.institutions && payload.institutions.length > 0) {
+          setSchoolChoices(payload.institutions);
+          setErrorMessage("Your account belongs to multiple schools. Tap your school below to continue.");
+          return;
+        }
+      }
       const message =
         err instanceof Error
           ? err.message
@@ -119,42 +139,74 @@ export function LoginScreen({ onAuthenticated }: Props) {
 
             <Text style={styles.label}>
               {roleHint === "STUDENT"
-                ? "Admission Number / Email"
+                ? "Admission No., Phone, or Email"
                 : roleHint === "TEACHER"
-                  ? "Staff ID / Email"
-                  : "Parent Email / Username"}
+                  ? "Staff ID, Phone, or Email"
+                  : "Parent Email, Phone, or Username"}
             </Text>
             <TextInput
               style={styles.input}
               placeholder={
                 roleHint === "STUDENT"
-                  ? "e.g. KSA-2026-0004 or student@school.ug"
+                  ? "e.g. KSA-2026-0004, +256700..., or email"
                   : roleHint === "TEACHER"
-                    ? "e.g. KSA-TEA-001 or teacher@school.ug"
-                    : "e.g. parent@school.ug"
+                    ? "e.g. KSA-TEA-001, +256700..., or email"
+                    : "e.g. parent@school.ug or +256700..."
               }
               placeholderTextColor="#7b8fa8"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
               value={identifier}
-              onChangeText={setIdentifier}
+              onChangeText={(txt) => {
+                setIdentifier(txt);
+                if (schoolChoices.length > 0) setSchoolChoices([]);
+              }}
               editable={!loading}
               returnKeyType="next"
             />
 
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your password"
-              placeholderTextColor="#7b8fa8"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              editable={!loading}
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-            />
+            <View style={styles.passwordRow}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Enter your password"
+                placeholderTextColor="#7b8fa8"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                editable={!loading}
+                returnKeyType="done"
+                onSubmitEditing={() => handleLogin()}
+              />
+              <TouchableOpacity
+                style={styles.togglePwdBtn}
+                onPress={() => setShowPassword((prev) => !prev)}
+                disabled={loading}
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              >
+                <Text style={styles.togglePwdText}>
+                  {showPassword ? "Hide" : "Show"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {schoolChoices.length > 0 ? (
+              <View style={styles.schoolPickerBox}>
+                <Text style={styles.schoolPickerTitle}>Select Your School</Text>
+                {schoolChoices.map((school) => (
+                  <TouchableOpacity
+                    key={school.code}
+                    style={styles.schoolChoiceBtn}
+                    onPress={() => handleLogin(school.code)}
+                    disabled={loading}
+                  >
+                    <Text style={styles.schoolChoiceName}>{school.name}</Text>
+                    <Text style={styles.schoolChoiceCode}>{school.code}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
 
             {errorMessage ? (
               <View style={styles.errorBox}>
@@ -164,7 +216,7 @@ export function LoginScreen({ onAuthenticated }: Props) {
 
             <TouchableOpacity
               style={[styles.loginBtn, loading && styles.loginBtnDisabled]}
-              onPress={handleLogin}
+              onPress={() => handleLogin()}
               disabled={loading}
             >
               {loading ? (
@@ -302,6 +354,69 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#041d4d",
     marginBottom: 14,
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1.5,
+    borderColor: "#cfdff2",
+    backgroundColor: "#f8fbff",
+    borderRadius: 12,
+    marginBottom: 14,
+    paddingRight: 10,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: "#041d4d",
+  },
+  togglePwdBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  togglePwdText: {
+    color: "#0d47a1",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  schoolPickerBox: {
+    backgroundColor: "#eef5ff",
+    borderWidth: 1,
+    borderColor: "#b8d0f5",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  schoolPickerTitle: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#041d4d",
+  },
+  schoolChoiceBtn: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#d0dff2",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  schoolChoiceName: {
+    fontSize: 13.5,
+    fontWeight: "700",
+    color: "#041d4d",
+    flex: 1,
+  },
+  schoolChoiceCode: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#0d47a1",
+    marginLeft: 8,
   },
   errorBox: {
     backgroundColor: "#ffebee",

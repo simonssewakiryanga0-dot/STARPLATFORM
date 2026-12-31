@@ -215,6 +215,35 @@ public class StarApiClient {
         return post("/support/tickets", objectMapper.writeValueAsString(payload), true).path("data");
     }
 
+    // ------------------------------------------------------------------------
+    // User-to-Super-Admin Feedback Endpoints
+    // ------------------------------------------------------------------------
+
+    public JsonNode submitFeedback(Map<String, Object> payload) throws IOException, InterruptedException {
+        return post("/feedback", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
+    public JsonNode listMyFeedback() throws IOException, InterruptedException {
+        return get("/feedback/mine", true).path("data");
+    }
+
+    public JsonNode listAllFeedback() throws IOException, InterruptedException {
+        return get("/feedback", true).path("data");
+    }
+
+    public JsonNode getFeedbackSummary() throws IOException, InterruptedException {
+        return get("/feedback/summary", true).path("data");
+    }
+
+    public JsonNode respondToFeedback(String feedbackId, String status, String superAdminReply) throws IOException, InterruptedException {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("status", status);
+        if (superAdminReply != null && !superAdminReply.isBlank()) {
+            payload.put("superAdminReply", superAdminReply.trim());
+        }
+        return patch("/feedback/" + feedbackId + "/respond", objectMapper.writeValueAsString(payload), true).path("data");
+    }
+
     public JsonNode updateSchoolBranding(Map<String, Object> payload) throws IOException, InterruptedException {
         return patch("/institutions/current/branding", objectMapper.writeValueAsString(payload), true).path("data");
     }

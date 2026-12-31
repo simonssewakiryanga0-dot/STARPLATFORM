@@ -519,13 +519,19 @@ public class SuperAdminPaneFactory {
 
             TableView<JsonNode> table = UiComponents.buildTable(List.of(
                     new UiComponents.ColumnSpec("Reference", n -> UiComponents.firstText(n, "referenceNumber"), 115),
-                    new UiComponents.ColumnSpec("Subject", n -> UiComponents.firstText(n, "subject"), 190),
+                    new UiComponents.ColumnSpec("Requester", n -> UiComponents.firstText(n, "requesterName"), 140),
+                    new UiComponents.ColumnSpec("School", n -> UiComponents.firstText(n, "institutionName"), 145),
+                    new UiComponents.ColumnSpec("Subject", n -> UiComponents.firstText(n, "subject"), 175),
                     new UiComponents.ColumnSpec("Category", n -> UiComponents.firstText(n, "category"), 100),
-                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 85),
-                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 100),
-                    new UiComponents.ColumnSpec("Resolution Notes", n -> UiComponents.firstText(n, "resolutionNotes"), 175),
-                    new UiComponents.ColumnSpec("Created", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "createdAt")), 140)
+                    new UiComponents.ColumnSpec("Priority", n -> UiComponents.firstText(n, "priority"), 80),
+                    new UiComponents.ColumnSpec("Status", n -> UiComponents.firstText(n, "status"), 95),
+                    new UiComponents.ColumnSpec("Resolution Notes", n -> UiComponents.firstText(n, "resolutionNotes"), 165),
+                    new UiComponents.ColumnSpec("Created", n -> UiComponents.shortTimestamp(UiComponents.firstText(n, "createdAt")), 130)
             ), tickets, "No support tickets submitted yet.");
+
+            Label selectedMeta = new Label("Select a ticket row to inspect requester details and description.");
+            selectedMeta.setWrapText(true);
+            selectedMeta.getStyleClass().add("muted-label");
 
             ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList(
                     "OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"));
@@ -533,6 +539,21 @@ public class SuperAdminPaneFactory {
             TextField notesField = new TextField();
             notesField.setPromptText("Resolution notes for the school...");
             HBox.setHgrow(notesField, Priority.ALWAYS);
+
+            table.getSelectionModel().selectedItemProperty().addListener((obs, oldSel, sel) -> {
+                if (sel == null) {
+                    selectedMeta.getStyleClass().setAll("muted-label");
+                    selectedMeta.setText("Select a ticket row to inspect requester details and description.");
+                    return;
+                }
+                selectedMeta.getStyleClass().setAll("label");
+                selectedMeta.setText(
+                        "From: " + UiComponents.firstText(sel, "requesterName")
+                                + " • Email: " + UiComponents.firstText(sel, "requesterEmail")
+                                + " • School: " + UiComponents.firstText(sel, "institutionName")
+                                + "\n" + UiComponents.firstText(sel, "description")
+                );
+            });
 
             Button updateBtn = new Button("✅ Update Selected Ticket");
             updateBtn.getStyleClass().add("btn-primary");
@@ -549,7 +570,8 @@ public class SuperAdminPaneFactory {
                         updated -> {
                             updateBtn.setDisable(false);
                             UiComponents.showInfo("Ticket Updated",
-                                    UiComponents.firstText(updated, "referenceNumber") + " is now " + statusBox.getValue() + ".");
+                                    UiComponents.firstText(updated, "referenceNumber") + " is now " + statusBox.getValue()
+                                            + " and the requester has been notified.");
                             loadSupportTicketsInto(host);
                         },
                         err -> {
@@ -562,7 +584,7 @@ public class SuperAdminPaneFactory {
             HBox actionBar = new HBox(10, statusBox, notesField, updateBtn);
             actionBar.setAlignment(Pos.CENTER_LEFT);
 
-            page.getChildren().add(UiComponents.glassCard("🎧 Support Tickets (" + tickets.size() + ")", new VBox(10, actionBar, table)));
+            page.getChildren().add(UiComponents.glassCard("🎧 Support Tickets (" + tickets.size() + ")", new VBox(10, actionBar, selectedMeta, table)));
             host.getChildren().setAll(page);
         }, ex -> host.getChildren().setAll(errorCard("Unable to load support tickets", ex)));
     }

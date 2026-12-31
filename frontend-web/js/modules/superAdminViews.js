@@ -189,6 +189,7 @@ async function renderDashboard(onNavigate) {
                             <button type="button" class="quick-tile" data-jump="sa-payments"><span class="qt-icon">💳</span><span>Payments</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-audit"><span class="qt-icon">🛡️</span><span>Audit Logs</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-support"><span class="qt-icon">🎧</span><span>Support Tickets</span></button>
+                            <button type="button" class="quick-tile" data-jump="sa-feedback"><span class="qt-icon">💬</span><span>User Feedback</span></button>
                             <button type="button" class="quick-tile" data-jump="sa-settings"><span class="qt-icon">⚙️</span><span>System Settings</span></button>
                         </div>
                     </div>
@@ -1460,7 +1461,10 @@ async function renderSuperAdminSupportManager() {
                     && (!pr || t.priority === pr)
                     && (!q || (t.referenceNumber || "").toLowerCase().includes(q)
                         || (t.subject || "").toLowerCase().includes(q)
-                        || (t.category || "").toLowerCase().includes(q))
+                        || (t.category || "").toLowerCase().includes(q)
+                        || (t.requesterName || "").toLowerCase().includes(q)
+                        || (t.requesterEmail || "").toLowerCase().includes(q)
+                        || (t.institutionName || "").toLowerCase().includes(q))
                 );
                 countBadge.textContent = `${filtered.length} / ${state.tickets.length} ticket${state.tickets.length === 1 ? "" : "s"}`;
 
@@ -1475,8 +1479,9 @@ async function renderSuperAdminSupportManager() {
                             <thead>
                                 <tr>
                                     <th>Reference</th>
-                                    <th>Category</th>
-                                    <th>Subject</th>
+                                    <th>Requester</th>
+                                    <th>School</th>
+                                    <th>Category &amp; Subject</th>
                                     <th>Priority</th>
                                     <th>Status</th>
                                     <th>Created</th>
@@ -1487,8 +1492,15 @@ async function renderSuperAdminSupportManager() {
                                 ${filtered.map((t) => `
                                     <tr>
                                         <td><strong>${escapeHtml(t.referenceNumber)}</strong></td>
-                                        <td>${escapeHtml(t.category)}</td>
-                                        <td>${escapeHtml(t.subject)}</td>
+                                        <td>
+                                            <strong>${escapeHtml(t.requesterName || "Platform User")}</strong>
+                                            ${t.requesterEmail ? `<div style="font-size:0.76rem;color:var(--text-muted);">${escapeHtml(t.requesterEmail)}</div>` : ""}
+                                        </td>
+                                        <td>${escapeHtml(t.institutionName || "Platform")}</td>
+                                        <td>
+                                            <div style="font-size:0.76rem;color:var(--text-muted);">${escapeHtml(t.category)}</div>
+                                            <strong>${escapeHtml(t.subject)}</strong>
+                                        </td>
                                         <td>${ticketPriorityBadge(t.priority)}</td>
                                         <td>${ticketStatusBadge(t.status)}</td>
                                         <td>${escapeHtml(formatDateTime(t.createdAt))}</td>
@@ -1512,9 +1524,13 @@ async function renderSuperAdminSupportManager() {
                 detailCard.hidden = false;
                 detailTitle.textContent = `${t.referenceNumber} — ${t.subject}`;
                 detailMeta.innerHTML = `
+                    <span><strong>Requester:</strong> ${escapeHtml(t.requesterName || "Platform User")}</span>
+                    ${t.requesterEmail ? `<span><strong>Email:</strong> ${escapeHtml(t.requesterEmail)}</span>` : ""}
+                    <span><strong>School:</strong> ${escapeHtml(t.institutionName || "Platform")}</span>
                     <span><strong>Category:</strong> ${escapeHtml(t.category)}</span>
                     <span><strong>Priority:</strong> ${escapeHtml(t.priority)}</span>
                     <span><strong>Status:</strong> ${escapeHtml(t.status)}</span>
+                    ${t.assignedOfficerName ? `<span><strong>Assigned Officer:</strong> ${escapeHtml(t.assignedOfficerName)}</span>` : ""}
                     <span><strong>Submitted:</strong> ${escapeHtml(formatDateTime(t.createdAt))}</span>
                     ${t.resolvedAt ? `<span><strong>Resolved:</strong> ${escapeHtml(formatDateTime(t.resolvedAt))}</span>` : ""}
                 `;

@@ -10,14 +10,27 @@ class AuthStore {
 
     _load() {
         try {
-            const raw = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
-            return raw ? JSON.parse(raw) : null;
+            const localRaw = localStorage.getItem(STORAGE_KEY);
+            if (localRaw) {
+                this._rememberMe = true;
+                return JSON.parse(localRaw);
+            }
+            const sessionRaw = sessionStorage.getItem(STORAGE_KEY);
+            this._rememberMe = false;
+            return sessionRaw ? JSON.parse(sessionRaw) : null;
         } catch {
+            this._rememberMe = false;
             return null;
         }
     }
 
-    setSession(authResponse, isDemoMode = false, rememberMe = false) {
+    isRemembered() {
+        return Boolean(this._rememberMe);
+    }
+
+    setSession(authResponse, isDemoMode = false, rememberMe = undefined) {
+        const persist = rememberMe === undefined ? Boolean(this._rememberMe) : Boolean(rememberMe);
+        this._rememberMe = persist;
         this.state = {
             accessToken: authResponse.accessToken,
             refreshToken: authResponse.refreshToken,
@@ -25,15 +38,18 @@ class AuthStore {
             isDemoMode
         };
         const serialized = JSON.stringify(this.state);
-        if (rememberMe) {
+        if (persist) {
             localStorage.setItem(STORAGE_KEY, serialized);
+            sessionStorage.removeItem(STORAGE_KEY);
         } else {
             sessionStorage.setItem(STORAGE_KEY, serialized);
+            localStorage.removeItem(STORAGE_KEY);
         }
     }
 
     clear() {
         this.state = null;
+        this._rememberMe = false;
         sessionStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(STORAGE_KEY);
     }

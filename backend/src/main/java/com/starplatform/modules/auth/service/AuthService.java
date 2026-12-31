@@ -2,6 +2,7 @@ package com.starplatform.modules.auth.service;
 
 import com.starplatform.common.exception.BusinessValidationException;
 import com.starplatform.common.exception.ForbiddenException;
+import com.starplatform.common.exception.MultiInstitutionSelectionException;
 import com.starplatform.common.exception.ResourceNotFoundException;
 import com.starplatform.common.exception.UnauthorizedException;
 import com.starplatform.modules.auth.dto.AuthResponse;
@@ -308,10 +309,23 @@ public class AuthService {
         } else if (activeMemberships.size() == 1) {
             selectedMembership = activeMemberships.get(0);
         } else {
-            throw new BusinessValidationException(
-                    "INSTITUTION_CODE_REQUIRED",
-                    "Account belongs to multiple institutions. Please supply institutionCode."
-            );
+            List<MultiInstitutionSelectionException.InstitutionOption> options = activeMemberships.stream()
+                    .map(InstitutionMembership::getInstitution)
+                    .filter(inst -> inst.getStatus() == Institution.InstitutionStatus.ACTIVE)
+                    .map(inst -> new MultiInstitutionSelectionException.InstitutionOption(
+                            inst.getInstitutionCode(),
+                            inst.getInstitutionName(),
+                            inst.getInstitutionType() != null ? inst.getInstitutionType().name() : null
+                    ))
+                    .toList();
+            if (options.size() == 1) {
+                selectedMembership = activeMemberships.stream()
+                        .filter(m -> m.getInstitution().getInstitutionCode().equalsIgnoreCase(options.get(0).code()))
+                        .findFirst()
+                        .orElse(activeMemberships.get(0));
+            } else {
+                throw new MultiInstitutionSelectionException(options);
+            }
         }
 
         Institution institution = selectedMembership.getInstitution();

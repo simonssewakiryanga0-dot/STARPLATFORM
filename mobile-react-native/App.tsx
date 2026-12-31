@@ -20,6 +20,9 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { ParentPortalScreen } from "./src/screens/ParentPortalScreen";
 import { StudentPortalScreen } from "./src/screens/StudentPortalScreen";
 import { TeacherPortalScreen } from "./src/screens/TeacherPortalScreen";
+import { OfflineSyncBanner } from "./src/components/OfflineSyncBanner";
+import { StarAiModal } from "./src/components/StarAiModal";
+import { FeedbackModal } from "./src/components/FeedbackModal";
 
 /**
  * Root entry point for STAR PLATFORM React Native Mobile App.
@@ -31,6 +34,9 @@ import { TeacherPortalScreen } from "./src/screens/TeacherPortalScreen";
 export default function App() {
   const [session, setSession] = useState<AuthResponseData | null>(null);
   const [restoring, setRestoring] = useState(true);
+  const [isOffline, setIsOffline] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -98,30 +104,49 @@ export default function App() {
 
   const role = resolveMobileRole(session.user);
 
-  if (role === "TEACHER") {
-    return (
-      <>
-        <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
-        <TeacherPortalScreen session={session} onLogout={handleLogout} />
-      </>
-    );
-  }
+  const portalBody =
+    role === "TEACHER" ? (
+      <TeacherPortalScreen session={session} onLogout={handleLogout} />
+    ) : role === "STUDENT" ? (
+      <StudentPortalScreen session={session} onLogout={handleLogout} />
+    ) : role === "PARENT" ? (
+      <ParentPortalScreen session={session} onLogout={handleLogout} />
+    ) : null;
 
-  if (role === "STUDENT") {
+  if (portalBody) {
     return (
-      <>
+      <View style={{ flex: 1 }}>
         <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
-        <StudentPortalScreen session={session} onLogout={handleLogout} />
-      </>
-    );
-  }
-
-  if (role === "PARENT") {
-    return (
-      <>
-        <StatusBar barStyle="light-content" backgroundColor="#041d4d" />
-        <ParentPortalScreen session={session} onLogout={handleLogout} />
-      </>
+        <OfflineSyncBanner onConnectivityChange={setIsOffline} />
+        <View style={{ flex: 1 }}>{portalBody}</View>
+        <TouchableOpacity
+          style={styles.aiFab}
+          onPress={() => setAiOpen(true)}
+          accessibilityLabel="Ask STAR AI"
+        >
+          <Text style={styles.fabText}>✨ AI</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.fbFab}
+          onPress={() => setFeedbackOpen(true)}
+          accessibilityLabel="Send Feedback"
+        >
+          <Text style={styles.fabText}>💬 Feedback</Text>
+        </TouchableOpacity>
+        <StarAiModal
+          visible={aiOpen}
+          accessToken={session.accessToken}
+          roleLabel={role}
+          isOffline={isOffline}
+          onClose={() => setAiOpen(false)}
+        />
+        <FeedbackModal
+          visible={feedbackOpen}
+          accessToken={session.accessToken}
+          screenName={`MOBILE_${role}_PORTAL`}
+          onClose={() => setFeedbackOpen(false)}
+        />
+      </View>
     );
   }
 
@@ -222,5 +247,38 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "800",
     fontSize: 15,
+  },
+  aiFab: {
+    position: "absolute",
+    right: 16,
+    bottom: 66,
+    backgroundColor: "#d32f2f",
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  fbFab: {
+    position: "absolute",
+    right: 16,
+    bottom: 18,
+    backgroundColor: "#0d47a1",
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  fabText: {
+    color: "#ffffff",
+    fontSize: 12.5,
+    fontWeight: "800",
   },
 });

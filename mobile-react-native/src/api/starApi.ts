@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
+import { enqueueMobileMutation, isMobileQueueEligible } from "../offline/offlineQueue";
 
 /**
  * Shared TypeScript REST API Client for STAR PLATFORM React Native (Android & iOS).
@@ -69,7 +70,28 @@ interface ApiEnvelope<T> {
   success: boolean;
   message?: string;
   code?: string;
+  errorCode?: string;
   data: T;
+}
+
+export interface InstitutionChoice {
+  code: string;
+  name: string;
+  type?: string | null;
+}
+
+export class StarApiError extends Error {
+  status: number;
+  errorCode?: string;
+  data?: unknown;
+
+  constructor(message: string, status: number, errorCode?: string, data?: unknown) {
+    super(message);
+    this.name = "StarApiError";
+    this.status = status;
+    this.errorCode = errorCode;
+    this.data = data;
+  }
 }
 
 // ============================================================================
@@ -649,11 +671,31 @@ async function apiRequest<T>(
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method || "GET",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const method = options.method || "GET";
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (networkErr) {
+    if (
+      (method === "POST" || method === "PUT" || method === "PATCH") &&
+      isMobileQueueEligible(path, method)
+    ) {
+      const queued = await enqueueMobileMutation(path, method, options.body);
+      if (queued) {
+        return { offlineMutationId: queued.id, queuedOffline: true } as T;
+      }
+    }
+    throw new StarApiError(
+      "You appear to be offline. This action requires an active internet connection.",
+      0,
+      "OFFLINE_UNAVAILABLE",
+      networkErr
+    );
+  }
 
   const text = await response.text();
   let json: ApiEnvelope<T> | null = null;
@@ -667,7 +709,8 @@ async function apiRequest<T>(
 
   if (!response.ok || (json && json.success === false)) {
     const message = json?.message || `API request failed (${response.status})`;
-    throw new Error(message);
+    const errorCode = json?.errorCode || json?.code;
+    throw new StarApiError(message, response.status, errorCode, json?.data);
   }
 
   return (json ? json.data : undefined) as T;
@@ -680,16 +723,21 @@ async function apiRequest<T>(
 export async function mobileLogin(
   identifier: string,
   password: string,
-  platform: "ANDROID" | "IOS" = Platform.OS === "ios" ? "IOS" : "ANDROID"
+  platform: "ANDROID" | "IOS" = Platform.OS === "ios" ? "IOS" : "ANDROID",
+  institutionCode?: string | null
 ): Promise<AuthResponseData> {
+  const body: Record<string, unknown> = {
+    identifier,
+    password,
+    clientType: platform,
+    deviceName: `STAR Mobile (${platform})`,
+  };
+  if (institutionCode) {
+    body.institutionCode = institutionCode;
+  }
   const data = await apiRequest<AuthResponseData>("/auth/login", {
     method: "POST",
-    body: {
-      identifier,
-      password,
-      clientType: platform,
-      deviceName: `STAR Mobile (${platform})`,
-    },
+    body,
   });
   await saveSession(data);
   return data;
@@ -1000,4 +1048,104 @@ export async function downloadAuthenticatedPdf(
   }
 
   return { uri: result.uri, filename: safeFilename };
+}
+
+// ============================================================================
+// User-to-Super-Admin Feedback API (/api/v1/feedback)
+// ============================================================================
+
+export type FeedbackCategory =
+  | "SUGGESTION"
+  | "BUG"
+  | "FEATURE_REQUEST"
+  | "COMPLAINT"
+  | "PRAISE"
+  | "OTHER";
+
+export type FeedbackStatus =
+  | "NEW"
+  | "REVIEWED"
+  | "PLANNED"
+  | "RESOLVED"
+  | "DISMISSED";
+
+export interface FeedbackDto {
+  id: string;
+  referenceNumber: string;
+  userId: string;
+  institutionId?: string | null;
+  senderName: string;
+  senderEmail?: string | null;
+  senderRole: string;
+  institutionName?: string | null;
+  category: FeedbackCategory;
+  rating?: number | null;
+  subject: string;
+  message: string;
+  sourceClient: "WEB" | "DESKTOP" | "MOBILE" | "API";
+  pageUrlOrScreen?: string | null;
+  status: FeedbackStatus;
+  superAdminReply?: string | null;
+  respondedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmitFeedbackPayload {
+  category: FeedbackCategory;
+  rating?: number | null;
+  subject: string;
+  message: string;
+  pageUrlOrScreen?: string;
+}
+
+export async function submitFeedback(
+  accessToken: string,
+  payload: SubmitFeedbackPayload
+): Promise<FeedbackDto> {
+  return apiRequest<FeedbackDto>("/feedback", {
+    method: "POST",
+    token: accessToken,
+    body: {
+      ...payload,
+      sourceClient: "MOBILE",
+    },
+  });
+}
+
+export async function listMyFeedback(
+  accessToken: string
+): Promise<FeedbackDto[]> {
+  return apiRequest<FeedbackDto[]>("/feedback/mine", {
+    method: "GET",
+    token: accessToken,
+  });
+}
+
+// ============================================================================
+// Google Gemini AI Assistant Proxy (/api/v1/ai/chat)
+// ============================================================================
+
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatResponseDto {
+  reply: string;
+  model: string;
+  fallback: boolean;
+  timestamp: string;
+}
+
+export async function askStarAi(
+  accessToken: string,
+  message: string,
+  history: AiChatMessage[] = []
+): Promise<AiChatResponseDto> {
+  return apiRequest<AiChatResponseDto>("/ai/chat", {
+    method: "POST",
+    token: accessToken,
+    body: { message, history: history.slice(-12) },
+  });
 }
