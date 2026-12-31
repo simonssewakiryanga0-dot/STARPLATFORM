@@ -1,4 +1,4 @@
-const CACHE_NAME = "star-platform-shell-v3";
+const CACHE_NAME = "star-platform-shell-v4";
 const APP_SHELL_ASSETS = [
     "./",
     "./index.html",
@@ -7,6 +7,12 @@ const APP_SHELL_ASSETS = [
     "./css/layout.css",
     "./css/components.css",
     "./css/responsive.css",
+    "./js/app.js",
+    "./js/core/apiClient.js",
+    "./js/core/authStore.js",
+    "./js/core/offlineQueue.js",
+    "./js/components/floatingFeedbackWidget.js",
+    "./js/components/starAiDrawer.js",
     "./assets/brand/star-platform-logo.jpg"
 ];
 

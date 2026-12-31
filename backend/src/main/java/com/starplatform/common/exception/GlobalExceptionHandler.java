@@ -1,5 +1,6 @@
 package com.starplatform.common.exception;
 
+import com.starplatform.common.exception.MultiInstitutionSelectionException;
 import com.starplatform.common.response.ApiResponse;
 import com.starplatform.common.response.FieldErrorDetail;
 import jakarta.validation.ConstraintViolationException;
@@ -18,6 +19,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Central exception handler ensuring every API error follows STAR-API-001 Section 28
@@ -27,6 +29,20 @@ import java.util.List;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(MultiInstitutionSelectionException.class)
+    public ResponseEntity<ApiResponse<Map<String, Object>>> handleMultiInstitutionSelection(
+            MultiInstitutionSelectionException ex
+    ) {
+        log.info("Multi-school login selection requested ({} options)", ex.getInstitutions().size());
+        return ResponseEntity
+                .status(ex.getStatus())
+                .body(ApiResponse.errorWithData(
+                        ex.getMessage(),
+                        ex.getErrorCode(),
+                        Map.of("institutions", ex.getInstitutions())
+                ));
+    }
 
     @ExceptionHandler(StarPlatformException.class)
     public ResponseEntity<ApiResponse<Void>> handleDomainException(StarPlatformException ex) {

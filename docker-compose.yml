@@ -68,6 +68,9 @@ services:
       FLW_PUBLIC_KEY: ${FLW_PUBLIC_KEY:-}
       FLW_WEBHOOK_SECRET_HASH: ${FLW_WEBHOOK_SECRET_HASH:-}
       FLW_REDIRECT_URL: ${FLW_REDIRECT_URL:-http://localhost:5500}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_RATE_LIMIT_PER_MINUTE: ${GEMINI_RATE_LIMIT_PER_MINUTE:-15}
     volumes:
       - star_uploads:/app/storage/uploads
     networks:

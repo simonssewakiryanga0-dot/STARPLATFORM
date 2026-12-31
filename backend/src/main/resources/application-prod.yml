@@ -82,3 +82,9 @@ star:
       public-key: ${FLW_PUBLIC_KEY:}
       webhook-secret-hash: ${FLW_WEBHOOK_SECRET_HASH:}
       redirect-url: ${FLW_REDIRECT_URL:https://starplatform.ug}
+  ai:
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      rate-limit-per-minute: ${GEMINI_RATE_LIMIT_PER_MINUTE:15}

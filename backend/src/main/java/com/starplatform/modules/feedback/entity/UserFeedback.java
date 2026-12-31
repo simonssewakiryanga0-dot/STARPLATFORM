@@ -75,6 +75,9 @@ public class UserFeedback {
     @Column(name = "source_client", nullable = false, length = 20)
     private SourceClient sourceClient = SourceClient.WEB;
 
+    @Column(name = "page_url_or_screen", length = 255)
+    private String pageUrlOrScreen;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Status status = Status.NEW;
@@ -119,6 +122,8 @@ public class UserFeedback {
     public void setMessage(String message) { this.message = message; }
     public SourceClient getSourceClient() { return sourceClient; }
     public void setSourceClient(SourceClient sourceClient) { this.sourceClient = sourceClient; }
+    public String getPageUrlOrScreen() { return pageUrlOrScreen; }
+    public void setPageUrlOrScreen(String pageUrlOrScreen) { this.pageUrlOrScreen = pageUrlOrScreen; }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
     public String getSuperAdminReply() { return superAdminReply; }

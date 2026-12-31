@@ -21,7 +21,8 @@ public final class FeedbackDtos {
             @Min(1) @Max(5) Integer rating,
             @NotBlank @Size(max = 200) String subject,
             @NotBlank @Size(max = 4000) String message,
-            UserFeedback.SourceClient sourceClient
+            UserFeedback.SourceClient sourceClient,
+            @Size(max = 255) String pageUrlOrScreen
     ) {
     }
 
@@ -45,6 +46,7 @@ public final class FeedbackDtos {
             String subject,
             String message,
             UserFeedback.SourceClient sourceClient,
+            String pageUrlOrScreen,
             UserFeedback.Status status,
             String superAdminReply,
             UUID respondedBy,
@@ -67,6 +69,7 @@ public final class FeedbackDtos {
                     f.getSubject(),
                     f.getMessage(),
                     f.getSourceClient(),
+                    f.getPageUrlOrScreen(),
                     f.getStatus(),
                     f.getSuperAdminReply(),
                     f.getRespondedBy(),

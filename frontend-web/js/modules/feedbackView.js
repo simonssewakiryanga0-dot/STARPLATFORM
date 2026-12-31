@@ -294,7 +294,8 @@ function bindUserFeedback(root) {
                 rating: ratingVal,
                 subject,
                 message,
-                sourceClient: "WEB"
+                sourceClient: "WEB",
+                pageUrlOrScreen: (window.location.hash || "feedback").replace(/^#/, "")
             };
             const res = await apiRequest("/feedback", {
                 method: "POST",
@@ -474,6 +475,7 @@ function bindSuperAdminFeedback(root) {
             <span><strong>Type:</strong> ${badgeFor(FEEDBACK_CATEGORIES, item.category)}</span>
             <span><strong>Rating:</strong> ${renderStars(item.rating)}</span>
             <span><strong>Source:</strong> <span class="badge badge-info">${escapeHtml(item.sourceClient || "WEB")}</span></span>
+            ${item.pageUrlOrScreen ? `<span><strong>Screen:</strong> ${escapeHtml(item.pageUrlOrScreen)}</span>` : ""}
             <span><strong>Submitted:</strong> ${escapeHtml(formatDateTime(item.createdAt))}</span>
         `;
         detailMsg.textContent = item.message || "";

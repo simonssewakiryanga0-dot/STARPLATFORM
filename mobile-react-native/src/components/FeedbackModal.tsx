@@ -22,6 +22,7 @@ interface Props {
   visible: boolean;
   accessToken: string;
   accentColor?: string;
+  screenName?: string;
   onClose: () => void;
 }
 
@@ -44,6 +45,7 @@ export function FeedbackModal({
   visible,
   accessToken,
   accentColor = "#0d47a1",
+  screenName,
   onClose,
 }: Props) {
   const [tab, setTab] = useState<"SEND" | "MINE">("SEND");
@@ -101,6 +103,7 @@ export function FeedbackModal({
         rating: rating > 0 ? rating : null,
         subject: trimmedSubject,
         message: trimmedMessage,
+        pageUrlOrScreen: screenName,
       });
       setSubject("");
       setMessage("");

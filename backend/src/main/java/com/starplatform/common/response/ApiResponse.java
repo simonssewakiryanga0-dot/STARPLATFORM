@@ -63,4 +63,16 @@ public record ApiResponse<T>(
                 MDC.get(REQUEST_ID_MDC_KEY)
         );
     }
+
+    public static <T> ApiResponse<T> errorWithData(String message, String errorCode, T data) {
+        return new ApiResponse<>(
+                false,
+                message,
+                data,
+                errorCode,
+                null,
+                Instant.now(),
+                MDC.get(REQUEST_ID_MDC_KEY)
+        );
+    }
 }

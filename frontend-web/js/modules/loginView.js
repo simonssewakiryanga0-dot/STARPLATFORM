@@ -2,7 +2,7 @@ import { APP_CONFIG } from "../core/config.js";
 import { apiRequest } from "../core/apiClient.js";
 import { authStore } from "../core/authStore.js";
 import { showToast } from "../components/toast.js";
-import { showModal } from "../components/modal.js";
+import { showModal, escapeHtml } from "../components/modal.js";
 
 /**
  * Approved Login Screen matching the uploaded Login Screen mockup:
@@ -35,9 +35,9 @@ export function renderLoginView({ onLoginSuccess }) {
 
                 <form id="login-form" novalidate>
                     <div class="form-group">
-                        <label class="form-label" for="login-identifier">Registration Number / Username</label>
+                        <label class="form-label" for="login-identifier">Email, Phone Number, or Student/Staff ID</label>
                         <input id="login-identifier" class="form-control" type="text" required
-                               placeholder="VU-SF-1024 — Your code tells us your school" autocomplete="username">
+                               placeholder="VU-SF-1024, +256700..., or email" autocomplete="username">
                     </div>
 
                     <div class="form-group">
@@ -49,9 +49,15 @@ export function renderLoginView({ onLoginSuccess }) {
                         </div>
                     </div>
 
+                    <div class="form-group" id="school-picker-group" style="display:none;">
+                        <label class="form-label" for="login-school-select">Select Your School</label>
+                        <select id="login-school-select" class="form-control"></select>
+                        <small style="color:#4a6382;font-size:0.78rem;">Your account is linked to multiple schools. Pick one to continue without re-typing your password.</small>
+                    </div>
+
                     <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 18px;font-size:0.86rem;">
                         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                            <input type="checkbox" id="remember-me"> Remember Me
+                            <input type="checkbox" id="remember-me"> Keep me signed in
                         </label>
                         <a href="#" id="forgot-pwd-link" style="color:#0d47a1;font-weight:600;text-decoration:none;">Forgot Password?</a>
                     </div>
@@ -129,15 +135,18 @@ export function renderLoginView({ onLoginSuccess }) {
         });
     });
 
-    // Real backend login
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
+    // Real backend login with multi-school picker support
+    let pendingSchoolChoices = [];
+    const schoolPickerGroup = document.getElementById("school-picker-group");
+    const schoolSelect = document.getElementById("login-school-select");
+
+    async function performLogin(institutionCode = null) {
         const identifier = document.getElementById("login-identifier").value.trim();
         const password = document.getElementById("login-password").value;
         const rememberMe = document.getElementById("remember-me").checked;
 
         if (!identifier || !password) {
-            showToast("Please enter both your Registration Number/Email and Password.", "error");
+            showToast("Please enter both your Email / Phone / ID and Password.", "error");
             return;
         }
 
@@ -146,28 +155,64 @@ export function renderLoginView({ onLoginSuccess }) {
         btn.textContent = "Signing in...";
 
         try {
+            const payload = {
+                identifier,
+                password,
+                clientType: "WEB",
+                deviceName: navigator.userAgent.slice(0, 120)
+            };
+            if (institutionCode) {
+                payload.institutionCode = institutionCode;
+            }
             const res = await apiRequest("/auth/login", {
                 method: "POST",
-                body: JSON.stringify({
-                    identifier,
-                    password,
-                    clientType: "WEB",
-                    deviceName: navigator.userAgent.slice(0, 120)
-                })
+                body: JSON.stringify(payload)
             });
+            pendingSchoolChoices = [];
+            schoolPickerGroup.style.display = "none";
             authStore.setSession(res.data, false, rememberMe);
             showToast("Login successful! Redirecting to your dashboard...", "success");
             onLoginSuccess();
         } catch (err) {
-            showModal({
-                type: "danger",
-                title: "Sign-In Failed",
-                message: err.message || "Could not connect to STAR PLATFORM backend at " + APP_CONFIG.API_BASE_URL
-            });
+            const choices = err.data?.institutions || [];
+            if (err.errorCode === "INSTITUTION_CODE_REQUIRED" && Array.isArray(choices) && choices.length > 0) {
+                pendingSchoolChoices = choices;
+                schoolSelect.innerHTML = `<option value="">-- Choose a school --</option>`
+                    + choices.map((s) => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`).join("");
+                schoolPickerGroup.style.display = "block";
+                showToast("Select your school to complete sign-in.", "info");
+                schoolSelect.focus();
+            } else {
+                showModal({
+                    type: "danger",
+                    title: "Sign-In Failed",
+                    message: err.message || "Could not connect to STAR PLATFORM backend at " + APP_CONFIG.API_BASE_URL
+                });
+            }
         } finally {
             btn.disabled = false;
             btn.textContent = "Login";
         }
+    }
+
+    schoolSelect.addEventListener("change", () => {
+        if (schoolSelect.value) {
+            performLogin(schoolSelect.value);
+        }
+    });
+
+    document.getElementById("login-identifier").addEventListener("input", () => {
+        if (pendingSchoolChoices.length > 0) {
+            pendingSchoolChoices = [];
+            schoolPickerGroup.style.display = "none";
+            schoolSelect.value = "";
+        }
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const chosenCode = schoolPickerGroup.style.display !== "none" ? schoolSelect.value || null : null;
+        await performLogin(chosenCode);
     });
 
     // Clearly-labeled UI Preview Mode buttons

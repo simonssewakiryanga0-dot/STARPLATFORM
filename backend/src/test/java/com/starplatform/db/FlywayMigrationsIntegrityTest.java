@@ -33,7 +33,8 @@ class FlywayMigrationsIntegrityTest {
                 "db/migration/V18__add_parent_payment_tracking_and_idempotency.sql",
                 "db/migration/V19__subscription_billing_and_student_payments.sql",
                 "db/migration/V20__payment_gateway_and_school_subaccounts.sql",
-                "db/migration/V21__create_user_feedback_table.sql"
+                "db/migration/V21__create_user_feedback_table.sql",
+                "db/migration/V22__add_feedback_page_url_or_screen.sql"
         );
 
         for (String path : expectedMigrations) {
@@ -85,5 +86,9 @@ class FlywayMigrationsIntegrityTest {
         String v21 = new ClassPathResource("db/migration/V21__create_user_feedback_table.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(v21).contains("user_feedback", "super_admin_reply", "source_client", "ENABLE ROW LEVEL SECURITY", "FORCE ROW LEVEL SECURITY");
+
+        String v22 = new ClassPathResource("db/migration/V22__add_feedback_page_url_or_screen.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(v22).contains("user_feedback", "page_url_or_screen");
     }
 }

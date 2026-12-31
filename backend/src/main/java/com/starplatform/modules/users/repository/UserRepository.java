@@ -18,6 +18,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             SELECT u FROM User u
             WHERE LOWER(u.email) = LOWER(:identifier)
                OR (u.username IS NOT NULL AND LOWER(u.username) = LOWER(:identifier))
+               OR (u.phoneNumber IS NOT NULL AND u.phoneNumber = :identifier)
             """)
     Optional<User> findByIdentifier(@Param("identifier") String identifier);
 

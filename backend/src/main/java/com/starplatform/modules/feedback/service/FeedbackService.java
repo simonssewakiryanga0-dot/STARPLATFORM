@@ -79,6 +79,8 @@ public class FeedbackService {
         feedback.setSubject(subject);
         feedback.setMessage(message);
         feedback.setSourceClient(req.sourceClient() != null ? req.sourceClient() : UserFeedback.SourceClient.WEB);
+        String pageContext = req.pageUrlOrScreen() != null ? req.pageUrlOrScreen().trim() : null;
+        feedback.setPageUrlOrScreen(pageContext != null && !pageContext.isEmpty() ? pageContext : null);
         feedback.setStatus(UserFeedback.Status.NEW);
 
         return FeedbackDto.fromEntity(feedbackRepository.save(feedback));

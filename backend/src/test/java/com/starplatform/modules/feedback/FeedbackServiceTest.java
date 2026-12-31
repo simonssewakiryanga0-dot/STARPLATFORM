@@ -112,7 +112,8 @@ class FeedbackServiceTest {
                 5,
                 "  Add dark mode  ",
                 "  Dark mode would help teachers grading at night.  ",
-                UserFeedback.SourceClient.MOBILE
+                UserFeedback.SourceClient.MOBILE,
+                "TeacherPortal / Marks"
         ));
 
         assertTrue(dto.referenceNumber().startsWith("FB-"));
@@ -126,6 +127,7 @@ class FeedbackServiceTest {
         assertEquals("Add dark mode", dto.subject());
         assertEquals("Dark mode would help teachers grading at night.", dto.message());
         assertEquals(UserFeedback.SourceClient.MOBILE, dto.sourceClient());
+        assertEquals("TeacherPortal / Marks", dto.pageUrlOrScreen());
         assertEquals(UserFeedback.Status.NEW, dto.status());
     }
 
@@ -137,13 +139,13 @@ class FeedbackServiceTest {
         );
 
         assertThrows(BusinessValidationException.class, () -> feedbackService.submitFeedback(
-                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 3, "   ", "Valid msg", null)
+                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 3, "   ", "Valid msg", null, null)
         ));
         assertThrows(BusinessValidationException.class, () -> feedbackService.submitFeedback(
-                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 3, "Valid subj", "   ", null)
+                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 3, "Valid subj", "   ", null, null)
         ));
         assertThrows(BusinessValidationException.class, () -> feedbackService.submitFeedback(
-                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 6, "Valid subj", "Valid msg", null)
+                student, new SubmitFeedbackRequest(UserFeedback.Category.BUG, 6, "Valid subj", "Valid msg", null, null)
         ));
     }
 
